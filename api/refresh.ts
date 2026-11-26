@@ -114,6 +114,27 @@ export default async function handler(req: Req, res: Res) {
     const previous = await readCoreSnapshot(rt);
     const cachedCatalogue = await rt.store.read<CatalogueCache>(rt.path.catalogue);
 
+    // Nothing to do: the snapshot already covers today. Returning early avoids
+    // re-publishing identical data and churning the client's version check.
+    const market = istMarketState();
+    if (previous?.asOf && market.today <= previous.asOf) {
+      res.status(200).json({
+        ok: true,
+        version: previous.version,
+        asOf: previous.asOf,
+        source: previous.source,
+        sessions: 0,
+        coverage: previous.coverage ?? 1,
+        covered: 1,
+        carried: previous.carried ?? 0,
+        retried: 0,
+        recovered: 0,
+        durationMs: Date.now() - started,
+        note: 'already current',
+      });
+      return;
+    }
+
     // Save resolved scripcodes even when the run is partial. They are what lets
     // the next refresh skip symbolsDynamic, the endpoint that 403s under load.
     const build = async () => {
@@ -147,7 +168,6 @@ export default async function handler(req: Req, res: Res) {
     let report: BuildReport | null = null;
     let failure: string | null = null;
 
-    const market = istMarketState();
     const probeFrom = new Date(
       Date.parse(`${market.today}T00:00:00Z`) - 30 * 86_400_000,
     )
