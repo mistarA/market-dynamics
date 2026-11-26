@@ -1288,7 +1288,7 @@ export default function App() {
                   );
                 })}
                 {datasets
-                  .filter((d) => !['NIFTY NEXT 50', 'NIFTY BANK'].includes(d.index.key))
+                  .filter((d) => false)
                   .map((dataset) => (
                   <button
                     key={dataset.index.key}
