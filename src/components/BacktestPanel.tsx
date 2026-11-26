@@ -21,6 +21,7 @@ type Props = {
   client: AnalysisClient | null;
   workerReady: boolean;
   provisional: boolean;
+  ensureBars: () => Promise<void>;
   onClose: () => void;
   onInspectTrade: (
     method: SwingMethod,
@@ -298,6 +299,7 @@ export function BacktestPanel({
   client,
   workerReady,
   provisional,
+  ensureBars,
   onClose,
   onInspectTrade,
 }: Props) {
@@ -392,6 +394,7 @@ export function BacktestPanel({
     setError(null);
     const started = performance.now();
     try {
+      await ensureBars();
       const result = await client.backtest(
         indexKey,
         symbol,

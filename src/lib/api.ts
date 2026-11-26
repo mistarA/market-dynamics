@@ -1,5 +1,8 @@
 import type {
+  Deal,
+  DealType,
   DeliveryInfo,
+  DealsResponse,
   EpsInfo,
   IndexDataset,
   IndexInfo,
@@ -8,7 +11,9 @@ import type {
   ResultInfo,
   ResultSummary,
   Snapshot,
+  SnapshotSymbol,
 } from './types';
+import { addDays, istMarketState, isoDate } from './date';
 
 const SNAPSHOT_URL =
   (import.meta.env.VITE_SNAPSHOT_URL as string | undefined) ||
@@ -17,13 +22,45 @@ const SNAPSHOT_URL =
 /**
  * Fetch the core snapshot. In production this points at Vercel Blob via
  * VITE_SNAPSHOT_URL; in local dev it is the file written by `npm run backfill`.
+ *
+ * The core payload carries rows + meta but no 3-year bars, so the first paint
+ * is small. Bars are fetched lazily via `fetchBars` for variants, detail and
+ * charts.
  */
+export function coreUrl(): string {
+  const base = SNAPSHOT_URL;
+  return base.endsWith('snapshot.json') ? base.replace('snapshot.json', 'core.json') : base;
+}
+
+export function barsUrl(): string {
+  const base = SNAPSHOT_URL;
+  return base.endsWith('snapshot.json') ? base.replace('snapshot.json', 'bars.json') : base.replace(/[^/]+$/, 'bars.json');
+}
+
 export async function fetchSnapshot(): Promise<Snapshot> {
-  const response = await fetch(SNAPSHOT_URL, { cache: 'no-store' });
+  const response = await fetch(coreUrl(), { cache: 'no-store' });
   if (!response.ok) {
     throw new Error(`Snapshot request failed (${response.status})`);
   }
-  return (await response.json()) as Snapshot;
+  const core = (await response.json()) as Snapshot;
+  if (!core.symbols) core.symbols = {};
+  return core;
+}
+
+export async function fetchBars(): Promise<{
+  version: string;
+  asOf: string;
+  symbols: Record<string, SnapshotSymbol>;
+}> {
+  const response = await fetch(barsUrl(), { cache: 'no-store' });
+  if (!response.ok) {
+    throw new Error(`Bars request failed (${response.status})`);
+  }
+  return (await response.json()) as {
+    version: string;
+    asOf: string;
+    symbols: Record<string, SnapshotSymbol>;
+  };
 }
 
 /**
@@ -93,6 +130,27 @@ export async function fetchIndexCatalogue(): Promise<IndexInfo[]> {
   const payload = (await response.json()) as { indices?: IndexInfo[] };
   if (!Array.isArray(payload.indices)) throw new Error('Malformed catalogue');
   return payload.indices;
+}
+
+export type SymbolIndexRef = { key: string; short: string };
+export type SymbolLookupResult = { symbol: string; indices: SymbolIndexRef[] };
+export type SymbolLookup = {
+  results: SymbolLookupResult[];
+  coverage: { total: number; loaded: number; stale: number };
+};
+
+/**
+ * Cross-index symbol lookup backed by the server's symbol → index reverse
+ * map. Results carry the indices holding each symbol so the dashboard can
+ * switch over on selection.
+ */
+export async function fetchSymbolLookup(query: string): Promise<SymbolLookup> {
+  const response = await fetch(
+    `/api/symbols?q=${encodeURIComponent(query)}`,
+    { cache: 'no-store' },
+  );
+  if (!response.ok) throw new Error(await readError(response));
+  return (await response.json()) as SymbolLookup;
 }
 
 export async function triggerRefresh(): Promise<boolean> {
@@ -202,6 +260,87 @@ export async function fetchEps(
   );
 
   return Object.assign({}, ...parts) as Record<string, EpsInfo>;
+}
+
+export type DealsQuery = {
+  from?: string;
+  to?: string;
+  symbol?: string;
+  type?: 'bulk' | 'block' | 'all';
+  /** Use NSE's live snapshot (latest session only). */
+  latest?: boolean;
+  /** Bypass the server's one-hour cache. */
+  fresh?: boolean;
+};
+
+/**
+ * Bulk and block deal disclosures for a date range. Missing `from`/`to` lets the
+ * server default to the last week.
+ */
+export async function fetchDeals(query: DealsQuery = {}): Promise<DealsResponse> {
+  const params = new URLSearchParams();
+  if (query.latest) params.set('latest', '1');
+  if (query.from) params.set('from', query.from);
+  if (query.to) params.set('to', query.to);
+  if (query.symbol) params.set('symbol', query.symbol);
+  if (query.type && query.type !== 'all') params.set('type', query.type);
+  if (query.fresh) params.set('fresh', '1');
+
+  const response = await fetch(`/api/deals?${params.toString()}`, {
+    cache: 'no-store',
+  });
+  if (!response.ok) {
+    let message = `Deal request failed (${response.status})`;
+    try {
+      message = await readError(response);
+    } catch {
+      /* keep the status message */
+    }
+    throw new Error(message);
+  }
+  const payload = (await response.json()) as Partial<DealsResponse>;
+  if (!Array.isArray(payload.deals)) throw new Error('Malformed deal response');
+  return {
+    from: payload.from ?? '',
+    to: payload.to ?? '',
+    asOf: payload.asOf ?? null,
+    deals: payload.deals,
+    failed: Array.isArray(payload.failed) ? payload.failed : [],
+    cached: Boolean(payload.cached),
+  };
+}
+
+/** Per-symbol, short-lived cache so reopening a drawer does not re-hit NSE. */
+const symbolDealsCache = new Map<string, { at: number; deals: Deal[] }>();
+const SYMBOL_DEALS_TTL_MS = 10 * 60 * 1000;
+
+/**
+ * Recent bulk and block deals for one symbol, for the detail drawer. The range
+ * is wide enough to show a meaningful history without loading the whole market.
+ */
+export async function fetchSymbolDeals(
+  symbol: string,
+  days = 90,
+): Promise<Deal[]> {
+  const key = `${symbol.toUpperCase()}|${days}`;
+  const cached = symbolDealsCache.get(key);
+  if (cached && Date.now() - cached.at < SYMBOL_DEALS_TTL_MS) {
+    return cached.deals;
+  }
+
+  const to = istMarketState().today;
+  const from = isoDate(addDays(new Date(`${to}T00:00:00Z`), -days));
+  const response = await fetch(
+    `/api/deals?from=${from}&to=${to}&symbol=${encodeURIComponent(
+      symbol.toUpperCase(),
+    )}&type=all`,
+    { cache: 'no-store' },
+  );
+  if (!response.ok) return [];
+  const payload = (await response.json()) as Partial<DealsResponse>;
+  const deals = Array.isArray(payload.deals) ? payload.deals : [];
+  symbolDealsCache.set(key, { at: Date.now(), deals });
+  return deals;
 }
 
 /** Seven-day delivery vs intraday split for a batch of symbols. */

@@ -17,6 +17,8 @@
   --up-soft: #d5e9e5;
   --down: #c0482d;
   --down-soft: rgba(192, 72, 45, 0.13);
+  --buy-tint: color-mix(in srgb, var(--up) 7%, var(--panel-solid));
+  --sell-tint: color-mix(in srgb, var(--down) 7%, var(--panel-solid));
   --warm: #b98a2c;
   --scrim: rgba(28, 25, 21, 0.42);
   /* Derived tints keep the ledger palette consistent in both themes. */
@@ -56,6 +58,8 @@
   --up-soft: #1f423c;
   --down: #e0694a;
   --down-soft: rgba(224, 105, 74, 0.16);
+  --buy-tint: color-mix(in srgb, var(--up) 9%, var(--panel-solid));
+  --sell-tint: color-mix(in srgb, var(--down) 10%, var(--panel-solid));
   --warm: #d8ad52;
   --scrim: rgba(0, 0, 0, 0.6);
   --shadow-sm: 0 12px 28px -18px rgba(0, 0, 0, 0.8);
@@ -155,7 +159,15 @@ a {
   margin: 0 auto;
   padding: 8px 28px 6px;
   background: var(--bg);
-  border-bottom: 1px solid var(--line-strong);
+}
+
+/* The separator spans the content width only, so its ends line up with the
+   panels below instead of hanging past them. */
+.topbar::after {
+  content: '';
+  flex: none;
+  height: 1px;
+  background: var(--line-strong);
 }
 
 .topbar__row {
@@ -179,35 +191,20 @@ a {
 
 .brand__mark {
   display: flex;
-  align-items: flex-end;
-  gap: 2px;
-  width: 24px;
-  height: 24px;
-  padding: 5px;
-  border-radius: 3px;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  border-radius: 6px;
   border: 1px solid var(--line-strong);
-  background: none;
+  background: var(--surface-soft);
 }
 
-.brand__mark span {
+.brand__mark svg {
   display: block;
-  width: 3px;
-  border-radius: 1px;
-}
-
-.brand__mark span:nth-child(1) {
-  height: 9px;
-  background: var(--up);
-}
-
-.brand__mark span:nth-child(2) {
-  height: 5px;
-  background: var(--down);
-}
-
-.brand__mark span:nth-child(3) {
-  height: 11px;
-  background: var(--warm);
+  width: 100%;
+  height: 100%;
 }
 
 .brand h1 {
@@ -245,6 +242,18 @@ a {
   font-family: var(--sans);
   font-size: 12px;
   color: var(--muted);
+}
+
+/* Only rendered when the last refresh could not fetch every symbol. */
+.asof__fresh {
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--warm-soft);
+  color: var(--warm);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .marketdot {
@@ -442,7 +451,7 @@ a {
 
 .tabs {
   display: flex;
-  gap: 6px;
+  gap: 10px;
   padding: 0;
   border: none;
   background: none;
@@ -776,7 +785,7 @@ a {
   background: var(--surface-soft);
 }
 
-.controls__search {
+.controls__search-box {
   margin-left: auto;
 }
 
@@ -919,7 +928,7 @@ input[type='search']::placeholder {
   position: sticky;
   top: 0;
   z-index: 2;
-  padding: 9px 8px;
+  padding: 9px 7px;
   text-align: left;
   font-size: 10.5px;
   font-weight: 600;
@@ -945,7 +954,7 @@ input[type='search']::placeholder {
 }
 
 .grid tbody td {
-  padding: 10px 8px;
+  padding: 10px 7px;
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
 }
@@ -976,23 +985,297 @@ input[type='search']::placeholder {
 }
 
 .col-stock {
+  width: 190px;
   min-width: 190px;
 }
 
 .col-shift {
-  min-width: 165px;
+  width: 136px;
+  min-width: 118px;
 }
 
-.col-level,
-.col-shiftclose,
-.col-ltp,
-.col-change,
 .col-since {
+  width: 94px;
+}
+
+.col-ltp,
+.col-since,
+.col-break {
   text-align: right;
   white-space: nowrap;
 }
 
+/* Relative strength: a 1–99 rank with a hairline bar, tinted at the extremes. */
+.col-rs {
+  width: 44px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/*
+ * Weinstein stage: a slow regime read next to the fast MSS trigger.
+ * S2 teal, S3 amber, S4 clay, S1 neutral.
+ */
+.col-stage {
+  width: 68px;
+  white-space: nowrap;
+}
+
+.stage--1 {
+  --stage-color: var(--muted);
+}
+.stage--2 {
+  --stage-color: var(--up);
+}
+.stage--3 {
+  --stage-color: var(--warm);
+}
+.stage--4 {
+  --stage-color: var(--down);
+}
+
+.stage {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.stage__now {
+  font-size: 11.5px;
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.stage__name {
+  font-size: 9.5px;
+  line-height: 1;
+  color: var(--muted-2);
+}
+
+.stage__now,
+.stage-tip__now b,
+.drawer__stage b {
+  color: var(--stage-color, inherit);
+  font-weight: 600;
+}
+
+.mcard__stage {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+}
+
+.mcard__stage-label {
+  margin-right: 2px;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+
+.mcard__stage-name {
+  color: var(--muted-2);
+}
+
+.drawer__stage {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.rs {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.rs__value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* Direction of the rank move last quarter, not of the trade. */
+.rs__trend {
+  font-size: 7px;
+  line-height: 1;
+  position: relative;
+  top: -1px;
+}
+
+.rs__trend--up {
+  color: var(--up);
+}
+
+.rs__trend--down {
+  color: var(--down);
+}
+
+.rs__bar {
+  display: block;
+  width: 28px;
+  height: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  overflow: hidden;
+}
+
+.rs__bar > span {
+  display: block;
+  height: 100%;
+  background: currentColor;
+  opacity: 0.7;
+}
+
+.rs--strong {
+  color: var(--up);
+}
+
+.rs--weak {
+  color: var(--down);
+}
+
+.rs--mid {
+  color: var(--muted);
+}
+
+.rs--none {
+  color: var(--muted-2);
+}
+
+/* Hover card for the RS gauge. Fixed, because the table's scroll box clips. */
+.rs-tip {
+  position: fixed;
+  z-index: 95;
+  width: 252px;
+  padding: 10px 12px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-solid);
+  box-shadow: var(--shadow-md);
+  color: var(--text-soft);
+  pointer-events: none;
+  animation: fade 0.1s ease-out;
+}
+
+.rs-tip__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.rs-tip__score {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.rs-tip__score small {
+  margin-left: 1px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--muted-2);
+}
+
+.rs-tip__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 0;
+  font-size: 11px;
+}
+
+.rs-tip__rows > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rs-tip__rows span {
+  color: var(--muted);
+}
+
+.rs-tip__rows b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.rs-tip__rows b.flat {
+  font-weight: 500;
+  color: var(--muted-2);
+}
+
+.rs-tip__rows small {
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--muted-2);
+}
+
+.rs-tip__note {
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 10px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.stage-tip {
+  width: 268px;
+}
+
+.stage-tip__move {
+  display: inline-flex;
+  align-items: baseline;
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-soft);
+}
+
+.stage-tip__now {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.stage-tip__now b {
+  font-size: 13px;
+  letter-spacing: 0;
+}
+
+.stage-tip__read {
+  margin: 8px 0 0;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-soft);
+}
+
+.stage-tip .rs-tip__note {
+  border-top: 0;
+  padding-top: 3px;
+}
+
 .col-structure {
+  width: 108px;
   min-width: 100px;
 }
 
@@ -1031,9 +1314,16 @@ input[type='search']::placeholder {
 
 .shift {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.shift__meta {
+  display: flex;
   align-items: center;
-  gap: 7px;
-  flex-wrap: wrap;
+  gap: 6px;
+  white-space: nowrap;
 }
 
 .shift__date {
@@ -1127,11 +1417,22 @@ input[type='search']::placeholder {
   vertical-align: 1px;
 }
 
+/* Price and today's change share one column: the quote on top, the move under it. */
+.col-ltp {
+  width: 66px;
+}
+
 .ltp {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  justify-content: flex-end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  line-height: 1.15;
+}
+
+.ltp__chg {
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .swing {
@@ -1261,6 +1562,19 @@ input[type='search']::placeholder {
   font-size: 11.5px;
 }
 
+.site-foot__hk {
+  color: var(--muted);
+  opacity: 0.35;
+  text-decoration: none;
+  font-size: 11px;
+  padding: 0 4px;
+  transition: opacity 0.15s ease;
+}
+
+.site-foot__hk:hover {
+  opacity: 1;
+}
+
 /* ----------------------------------------------------------------- drawer */
 
 .drawer-layer {
@@ -1371,13 +1685,14 @@ input[type='search']::placeholder {
 .icon-btn {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  background: none;
-  color: var(--muted);
-  font-size: 12px;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--surface-soft);
+  color: var(--muted-2);
+  font-size: 15px;
+  line-height: 1;
   transition: color 0.15s ease, border-color 0.15s ease;
 }
 
@@ -1783,7 +2098,10 @@ input[type='search']::placeholder {
     padding: 14px 16px;
   }
   .controls input[type='search'] {
-    width: 130px;
+    width: 100%;
+  }
+  .controls__search-box {
+    width: clamp(180px, 20vw, 260px);
   }
   .controls {
     overflow-x: auto;
@@ -1827,8 +2145,7 @@ input[type='search']::placeholder {
   .shell {
     padding: 0 16px;
   }
-  .col-shiftclose,
-  .col-level {
+  .col-break {
     display: none;
   }
   .table-wrap {
@@ -1846,7 +2163,7 @@ input[type='search']::placeholder {
   .brand h1 {
     font-size: 13px;
   }
-  .col-change {
+  .ltp__chg {
     display: none;
   }
   .col-stock {
@@ -1859,7 +2176,10 @@ input[type='search']::placeholder {
     gap: 6px;
   }
   .controls input[type='search'] {
-    width: 140px;
+    width: 100%;
+  }
+  .controls__search-box {
+    width: clamp(200px, 26vw, 320px);
   }
   .grid tbody td,
   .grid thead th {
@@ -2871,11 +3191,11 @@ input[type='search']::placeholder {
     border-radius: 7px;
   }
 
-  .controls__search {
+  .controls__search-box {
     order: -1;
-    flex: 1 1 160px;
+    flex: 2 1 220px;
     width: auto;
-    min-width: 0;
+    min-width: 220px;
     margin-left: 0;
   }
 
@@ -2980,6 +3300,9 @@ input[type='search']::placeholder {
     height: 36px;
     padding: 0 24px 0 9px;
     font-size: 11.5px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
   /* Square, thumb-sized theme toggle to match the index select. */
@@ -2998,7 +3321,7 @@ input[type='search']::placeholder {
     display: none;
   }
 
-  .controls__search {
+  .controls__search-box {
     flex: 1 1 100%;
   }
 
@@ -3112,6 +3435,24 @@ input[type='search']::placeholder {
 
   .mcard__meta b {
     font-weight: 500;
+    color: var(--text-soft);
+  }
+
+  /* RS keeps its tint on the card, where the number sits inline. */
+  .mcard__rs .rs__trend {
+    margin-left: 2px;
+    font-size: 8px;
+  }
+
+  .mcard__rs.rs--strong b {
+    color: var(--up);
+  }
+
+  .mcard__rs.rs--weak b {
+    color: var(--down);
+  }
+
+  .mcard__rs.rs--mid b {
     color: var(--text-soft);
   }
 
@@ -3419,7 +3760,9 @@ input[type='search']::placeholder {
 /* ------------------------------------------------------------- research */
 
 .col-research {
-  width: 32px;
+  width: 28px;
+  padding-left: 2px !important;
+  padding-right: 4px !important;
   text-align: center !important;
 }
 
@@ -3462,7 +3805,7 @@ input[type='search']::placeholder {
 .research {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: 85;
   overflow-y: auto;
   padding: 26px clamp(16px, 5vw, 56px) 64px;
   background: var(--bg);
@@ -3703,33 +4046,80 @@ input[type='search']::placeholder {
 /* -------------------------------------------------- range · eps · results */
 
 .col-range {
-  width: 200px;
+  width: 216px;
 }
 
-/* Delivery and volume are dedicated web columns; the indicator cell keeps
-   only 52W / EPS / Qtr. */
-.col-delivery {
+/* The break level and the confirming close, paired on the right edge. */
+.col-break {
   width: 96px;
 }
 
-.col-volume {
-  width: 76px;
+.break {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
 }
 
-.col-delivery .delivery {
+.break__row {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.break__label {
+  width: 30px;
+  text-align: left;
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+
+/* Delivery and volume share one column, stacked so both stay readable. */
+.col-flow {
+  width: 128px;
+  white-space: nowrap;
+}
+
+.flow {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.flow__row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.flow__label {
+  flex: none;
+  width: 20px;
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+
+.col-flow .delivery {
   gap: 4px;
 }
 
-.col-delivery .delivery__value {
+.col-flow .delivery__value {
   font-size: 10px;
 }
 
-.col-delivery .delivery__spark {
-  width: 44px;
+.col-flow .delivery__spark {
+  width: 52px;
   height: 15px;
 }
 
-.col-volume .volume__spark {
+.col-flow .volume__spark {
   width: 56px;
   height: 15px;
 }
@@ -3744,12 +4134,12 @@ input[type='search']::placeholder {
   flex-direction: column;
   gap: 7px;
   /* Wide enough that the result line never wraps onto a fourth row. */
-  min-width: 176px;
+  min-width: 148px;
 }
 
 .traj__row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 6px;
   min-width: 0;
 }
@@ -3779,7 +4169,7 @@ input[type='search']::placeholder {
 
 .range__track {
   position: relative;
-  height: 4px;
+  height: 3px;
   border-radius: 999px;
   background: var(--line);
 }
@@ -3788,7 +4178,8 @@ input[type='search']::placeholder {
   position: absolute;
   inset: 0 auto 0 0;
   border-radius: 999px;
-  background: var(--line-strong);
+  background: var(--accent);
+  opacity: 0.4;
 }
 
 .range__dot {
@@ -3815,6 +4206,33 @@ input[type='search']::placeholder {
 .range--empty {
   font-size: 10px;
   color: var(--muted-2);
+}
+
+/* Compact mobile variant: bounds flank a slimmer track on one line. */
+.range__inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.range__bound {
+  flex: none;
+  font-size: 10.5px;
+  color: var(--muted-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.range__inline .range__track {
+  flex: 1;
+  height: 3px;
+}
+
+.range__inline .range__dot {
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
 }
 
 /* --- quarterly EPS ------------------------------------------------------ */
@@ -4007,12 +4425,12 @@ input[type='search']::placeholder {
 }
 
 .mcard__range .traj__label {
-  width: 24px;
-  font-size: 9px;
+  width: 26px;
+  font-size: 10px;
 }
 
 .mcard__range .range__scale {
-  font-size: 9.5px;
+  font-size: 10.5px;
 }
 
 .mcard__range .eps__spark {
@@ -4438,36 +4856,939 @@ input[type='search']::placeholder {
 }
 
 .traj__pair .traj__label {
-  width: 16px;
-  font-size: 8.5px;
+  width: 20px;
+  font-size: 9.5px;
 }
 
 .traj__pair .eps__spark {
-  width: 36px;
+  width: 48px;
 }
 
 .traj__pair .eps__value {
-  font-size: 10.5px;
+  font-size: 12px;
 }
 
 .traj__pair .eps__delta {
-  font-size: 8.5px;
+  font-size: 9.5px;
 }
 
 .traj__pair .delivery__spark {
-  width: 44px;
-  height: 15px;
+  width: 56px;
+  height: 17px;
 }
 
 .traj__pair .volume__spark {
-  width: 44px;
-  height: 15px;
+  width: 56px;
+  height: 17px;
 }
 
 .traj__pair .delivery__value {
-  font-size: 10.5px;
+  font-size: 12px;
 }
 
 .traj__pair .result__line {
+  font-size: 10.5px;
+}
+
+/* -------------------------------------------------------------- bulk / block deals */
+.deals {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow-y: auto;
+  padding: 26px clamp(16px, 5vw, 56px) 64px;
+  background: var(--bg);
+  animation: fade 0.15s ease-out;
+}
+
+.deals__head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding-bottom: 16px;
+  border-bottom: 2px solid var(--text);
+}
+
+.deals__back {
+  flex: none;
+}
+
+.deals__id {
+  flex: 1;
+  min-width: 0;
+}
+
+.deals__eyebrow {
   font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+
+.deals__id h1 {
+  margin: 4px 0 0;
+  font-family: var(--serif);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.deals__asof {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 5px 0 0;
+}
+
+.deals__asof-date {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.deals__asof-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.deals__head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.deals__warn {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--warm);
+}
+
+.deals__symbol {
+  font-size: 12.5px;
+  color: var(--text-soft);
+}
+
+.deals__empty {
+  margin-top: 24px;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* Boxed group sections on desktop: one shared grid template keeps the
+   column edges aligned across every group box. */
+.deals__board {
+  margin-top: 18px;
+  font-size: 12px;
+}
+
+.deals__grid-head,
+.deals__grid-row {
+  display: grid;
+  grid-template-columns:
+    26px minmax(84px, 0.9fr) minmax(0, 1.7fr)
+    minmax(0, 2.1fr) minmax(168px, 1.25fr) minmax(86px, 0.9fr)
+    minmax(76px, 0.8fr) minmax(92px, 1fr);
+  align-items: center;
+}
+
+.deals__grid-head > span,
+.deals__grid-row > span {
+  min-width: 0;
+  padding: 7px 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.deals__grid-head {
+  border-bottom: 1px solid var(--line-strong);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+
+.deals__grid-head > span {
+  padding-block: 8px;
+}
+
+.deals__grid-head .num,
+.deals__grid-row .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Big Buy/Sell pairs wrap instead of being clipped on narrower desktops. */
+.deals__grid-row .deals__split {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  row-gap: 2px;
+}
+
+.deals__grid-head .sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.deals__grid-head .sortable:hover {
+  color: var(--text-soft);
+}
+
+.deals__group-box {
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.deals__group-box .deals__group-row {
+  background: var(--bg-soft);
+  border-bottom: 1px solid var(--line);
+}
+
+.deals__group-box .deals__group-row:hover {
+  background: var(--surface);
+}
+
+.deals__group-box .deals__row {
+  border-bottom: 1px solid var(--line);
+  transition: background 0.12s ease;
+}
+
+.deals__group-box .deals__row.is-buy {
+  background: var(--buy-tint);
+}
+
+.deals__group-box .deals__row.is-sell {
+  background: var(--sell-tint);
+}
+
+.deals__group-box .deals__row:last-child {
+  border-bottom: 0;
+}
+
+.deals__group-box .deals__row:hover {
+  background: var(--surface);
+}
+
+.deals__group-box .deals__row.is-buy:hover {
+  background: color-mix(in srgb, var(--up) 11%, var(--panel-solid));
+}
+
+.deals__group-box .deals__row.is-sell:hover {
+  background: color-mix(in srgb, var(--down) 11%, var(--panel-solid));
+}
+
+/* Group rows stretch the company cell over Company + Client. */
+.deals__company--wide {
+  grid-column: span 2;
+}
+
+.deals__symbol {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.deals__symbol:hover {
+  text-decoration: underline;
+}
+
+.deals__company {
+  color: var(--text-soft);
+}
+
+.deals__client {
+  color: var(--text-soft);
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.deals__group-row {
+  cursor: pointer;
+}
+
+.deals__caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  color: var(--muted);
+  transition: color 0.15s ease;
+}
+
+.deals__group-row:hover .deals__caret,
+.deals__card--group .deals__card-head:hover .deals__caret {
+  color: var(--text-soft);
+}
+
+.deals__chevron {
+  flex: none;
+  transition: transform 0.15s ease;
+}
+
+.deals__chevron.is-collapsed {
+  transform: rotate(-90deg);
+}
+
+.deals__group-count {
+  font-size: 10.5px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.deals__company .deals__group-count {
+  margin-left: 8px;
+  font-weight: 500;
+}
+
+/* Company names open the research overlay; keep them quiet links. */
+.deals__company-link,
+.deals__card-name {
+  color: inherit;
+  text-decoration: none;
+}
+
+.deals__company-link:hover,
+.deals__card-name:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.deals__split {
+  display: flex;
+  gap: 6px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.deals__split-sep {
+  color: var(--muted-2);
+}
+
+.deals__status {
+  text-align: center;
+  padding: 18px;
+  color: var(--muted);
+}
+
+.deals__foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* compact deals section in the symbol drawer */
+.deals-mini {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.deals-mini__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.deals-mini__head h3 {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+
+.deals-mini__all {
+  font-size: 11px;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.deals-mini__all:hover {
+  text-decoration: underline;
+}
+
+.deals-mini__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.deals-mini__row {
+  display: grid;
+  grid-template-columns: 52px 40px 60px 62px 70px 1fr;
+  gap: 6px;
+  align-items: center;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.deals-mini__row .pill {
+  font-size: 9px;
+  padding: 1px 6px;
+}
+
+.deals-mini__date {
+  color: var(--muted);
+}
+
+.deals-mini__client {
+  color: var(--text-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deals-mini__more {
+  margin-top: 6px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.topbar .btn--deals-icon {
+  display: inline-flex;
+  padding: 5px 8px;
+  line-height: 1;
+}
+
+.topbar .btn--deals-icon .icon {
+  display: block;
+  width: 22px;
+  height: 22px;
+}
+
+/* On desktop the theme toggle next to it is 16px; match it so the
+   ghost buttons line up. Phones use 36px square buttons and keep 22. */
+@media (min-width: 621px) {
+  .topbar .btn--deals-icon .icon {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+/* mobile deal cards */
+.deals__cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.deals__card {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg-soft);
+  padding: 10px 12px;
+}
+
+.deals__card--group {
+  background: var(--bg-soft);
+}
+
+.deals__card--deal {
+  background: var(--panel-solid);
+  margin-top: 6px;
+}
+
+.deals__card--deal.is-buy {
+  background: var(--buy-tint);
+}
+
+.deals__card--deal.is-sell {
+  background: var(--sell-tint);
+}
+
+.deals__card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+/* Symbol and company share the head line; the company ellipsizes so the
+   deal count stays pinned right. */
+.deals__card--group .deals__card-head {
+  flex-wrap: nowrap;
+}
+
+.deals__card-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--text-soft);
+}
+
+.deals__card-head .deals__group-count {
+  margin-left: auto;
+}
+
+/* Five figures line up in a 2x2 block: Buy above Sell on the left,
+   total shares above deal value on the right. */
+.deals__card--group .deals__card-meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 3px 12px;
+  margin-top: 8px;
+}
+
+.deals__card-meta .is-empty {
+  visibility: hidden;
+}
+
+.deals__card-head .deals__caret {
+  width: 14px;
+}
+
+/* Deal cards: side pill + client + value share one row, shares/price below,
+   so neither corner is left empty. */
+/* Pill + client + value share one line. The client takes the leftover width
+   and ellipsizes, so the deal value always sits at the right edge. */
+.deals__card--deal .deals__card-head {
+  flex-wrap: nowrap;
+}
+
+.deals__card--deal .deals__card-client {
+  flex: 1 1 0;
+  min-width: 0;
+  margin-top: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.deals__card--deal .deals__card-value {
+  flex: none;
+  margin-left: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.deals__card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-soft);
+}
+
+.deals__card-client {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 620px) {
+  .deals {
+    padding: 12px 14px 48px;
+  }
+
+  .deals__head {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      'back actions'
+      'id id';
+    align-items: center;
+    gap: 10px 8px;
+    padding-bottom: 12px;
+  }
+
+  .deals__back {
+    grid-area: back;
+    justify-self: start;
+  }
+
+  .deals__head-actions {
+    grid-area: actions;
+    justify-self: end;
+  }
+
+  .deals__id {
+    grid-area: id;
+  }
+
+  .deals__id h1 {
+    margin-top: 2px;
+    font-size: 21px;
+    line-height: 1.15;
+  }
+
+  .deals__asof {
+    margin-top: 3px;
+  }
+
+  .deals {
+    padding-bottom: 100px;
+  }
+
+  .deals__tabs {
+    margin-top: 12px;
+  }
+
+  .deals__tab {
+    flex: 1;
+    justify-content: center;
+    padding: 8px 10px 9px;
+    font-size: 15px;
+  }
+
+  .deals__bar {
+    margin-top: 10px;
+  }
+
+  .deals__bar .controls {
+    flex-wrap: wrap;
+  }
+
+  .deals__bar .controls__search {
+    flex: 1 1 100%;
+    width: auto;
+  }
+
+}
+
+/* Visually hidden, still announced by screen readers. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* -------------------------------------------------- deal tabs & toolbar */
+
+.deals__tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.deals__tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: -1px;
+  padding: 9px 14px 10px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-family: var(--serif);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+}
+
+.deals__tab:hover {
+  color: var(--text);
+}
+
+.deals__tab.is-active {
+  color: var(--text);
+  border-bottom-color: var(--text);
+}
+
+.deals__tab-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg-soft);
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.deals__tab.is-active .deals__tab-count {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.deals__bar {
+  margin-top: 12px;
+}
+
+.deals__bar .controls {
+  gap: 8px;
+}
+
+/* Keep the deal dock and its sheets above the full-screen deals page. */
+.deals__dock,
+.deals__sheet {
+  z-index: 90;
+}
+
+/* ------------------------------------------- cross-index search dropdown */
+
+.controls__search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+@media (min-width: 1025px) {
+  .controls__search-box {
+    width: clamp(140px, 16vw, 220px);
+  }
+}
+
+.controls__search-box .controls__search {
+  width: 100%;
+}
+
+.search-panel {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  z-index: 60;
+  width: max-content;
+  min-width: 250px;
+  max-width: min(380px, calc(100vw - 32px));
+  max-height: min(340px, 60vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-solid);
+  box-shadow: var(--shadow-md);
+}
+
+.search-panel__label {
+  padding: 6px 8px 3px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+
+.search-panel__item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.search-panel__item:hover {
+  background: var(--bg-soft);
+}
+
+.search-panel__sym {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.search-panel__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Multi-index result: symbol on the left, one clickable chip per index. */
+.search-panel__item--multi {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  cursor: default;
+}
+
+.search-panel__symbtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.search-panel__symbtn:hover {
+  background: none;
+  color: var(--text);
+}
+
+.search-panel__chips {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+}
+
+.search-panel__chip {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-soft);
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.search-panel__chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.search-panel__chip--more {
+  background: none;
+  border-style: dashed;
+}
+
+.search-panel__foot {
+  padding: 6px 8px 4px;
+  font-size: 10px;
+  color: var(--muted-2);
+}
+
+/* Jump-to-row flash after a search selection. */
+@keyframes row-flash {
+  0% {
+    background: var(--accent-soft);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+.grid tbody tr.is-flash {
+  animation: row-flash 2.4s ease-out;
+}
+
+.mcard.is-flash {
+  animation: row-flash 2.4s ease-out;
+}
+
+/* ----------------------------------------------------------------- housekeeping */
+.housekeeping {
+  max-width: 720px;
+  margin: 40px auto;
+  padding: 0 24px;
+}
+
+.housekeeping__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.housekeeping__head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.housekeeping__intro {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0 0 24px;
+}
+
+.housekeeping__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin-bottom: 32px;
+}
+
+.housekeeping__table th,
+.housekeeping__table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.housekeeping__table th {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.housekeeping__cmd h3 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+
+.housekeeping__cmd pre {
+  background: var(--panel-2, #f4f4f4);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 12px 14px;
+  font-size: 12px;
+  overflow-x: auto;
+  white-space: pre;
+  margin: 0 0 8px;
+}
+
+.housekeeping__hint {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0;
 }

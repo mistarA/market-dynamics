@@ -21,6 +21,38 @@ export type NseRequestOptions = {
 };
 
 /**
+ * Optional relay for runtimes NSE refuses.
+ *
+ * `www.nseindia.com` answers Akamai "Access Denied" to Vercel's IPs, while
+ * Cloudflare's egress is accepted. When `NSE_PROXY_URL` is set every NSE call
+ * is rewritten through that Worker (see `workers/nse-proxy`), which only
+ * forwards whitelisted NSE hosts and requires `x-proxy-key`.
+ */
+function route(
+  target: URL,
+  accept: string,
+): { url: string; headers: Record<string, string> } {
+  const base = process.env.NSE_PROXY_URL?.trim();
+  if (!base) {
+    return { url: target.toString(), headers: { ...NSE_HEADERS, Accept: accept } };
+  }
+
+  const proxy = new URL(base);
+  proxy.searchParams.set('url', target.toString());
+  const key = process.env.NSE_PROXY_KEY ?? '';
+  return {
+    url: proxy.toString(),
+    headers: key ? { Accept: accept, 'x-proxy-key': key } : { Accept: accept },
+  };
+}
+
+/** Compact, HTML-free error text: the body may be a gateway page, not NSE's. */
+export function nseError(status: number, label: string, body: string): string {
+  const text = body.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  return `NSE ${status} for ${label}${text ? `: ${text.slice(0, 140)}` : ''}`;
+}
+
+/**
  * Fetch a non-JSON NSE document (XBRL, iXBRL). Same headers and retry policy as
  * `nseJson`, but returns the body as text.
  */
@@ -37,12 +69,14 @@ export async function nseText(
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
-        const response = await fetch(target, {
-          headers: { ...NSE_HEADERS, Accept: '*/*' },
+        const call = route(target, '*/*');
+        const response = await fetch(call.url, {
+          headers: call.headers,
           signal: controller.signal,
         });
         if (!response.ok) {
-          throw new Error(`NSE ${response.status} for ${label}`);
+          const text = await response.text().catch(() => '');
+          throw new Error(nseError(response.status, label, text));
         }
         return await response.text();
       } finally {
@@ -69,15 +103,14 @@ export async function nseJson<T>(
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
-        const response = await fetch(target, {
-          headers: NSE_HEADERS,
+        const call = route(target, 'application/json');
+        const response = await fetch(call.url, {
+          headers: call.headers,
           signal: controller.signal,
         });
         if (!response.ok) {
           const text = await response.text().catch(() => '');
-          throw new Error(
-            `NSE ${response.status} for ${label}: ${text.slice(0, 160)}`,
-          );
+          throw new Error(nseError(response.status, label, text));
         }
         return (await response.json()) as T;
       } finally {

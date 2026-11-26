@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BacktestPanel } from './components/BacktestPanel';
+import { DealsPage } from './components/DealsPage';
 import { DetailDrawer } from './components/DetailDrawer';
 import { Dropdown } from './components/Dropdown';
 import { PerfOverlay } from './components/PerfOverlay';
@@ -10,9 +11,13 @@ import {
   fetchEps,
   fetchIndexDataset,
   fetchResults,
+  fetchBars,
   fetchServerVersion,
   fetchSnapshot,
+  fetchSymbolLookup,
   triggerRefresh,
+  type SymbolIndexRef,
+  type SymbolLookup,
 } from './lib/api';
 import { useBackClose } from './lib/backPress';
 import {
@@ -56,10 +61,40 @@ type Theme = 'dark' | 'light';
 
 /** `#/research/DIVISLAB` is the only route; everything else is the dashboard. */
 const RESEARCH_HASH = /^#\/research\/([A-Za-z0-9&._-]+)$/;
+const DEALS_HASH = /^#\/deals(?:\/([A-Za-z0-9&._-]+))?$/;
 
 function researchSymbolFromHash(): string | null {
   const match = RESEARCH_HASH.exec(window.location.hash);
   return match ? decodeURIComponent(match[1]) : null;
+}
+
+/** Fresh share of the last build, or null when the snapshot is complete. */
+function partialFreshness(
+  data: Pick<Snapshot, 'coverage' | 'carried'>,
+): { fresh: number; carried: number } | null {
+  if (data.coverage === undefined || data.coverage >= 0.995) return null;
+  return {
+    fresh: Math.round(data.coverage * 100),
+    carried: data.carried ?? 0,
+  };
+}
+
+/** Index chosen last session, so a reload lands back on it. */
+function storedIndexKey(): string | null {
+  try {
+    return window.localStorage.getItem('mss-index');
+  } catch {
+    return null;
+  }
+}
+
+function dealsFromHash(): { open: boolean; symbol: string | null } {
+  const match = DEALS_HASH.exec(window.location.hash);
+  if (!match) return { open: false, symbol: null };
+  return {
+    open: true,
+    symbol: match[1] ? decodeURIComponent(match[1]) : null,
+  };
 }
 
 const TIMEFRAMES: Timeframe[] = ['day', 'week', 'month'];
@@ -81,6 +116,8 @@ const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: 'symbol', label: 'Symbol A–Z' },
   { key: 'change', label: 'Day change' },
   { key: 'since', label: 'Move since shift' },
+  { key: 'rs', label: 'Relative strength' },
+  { key: 'stage', label: 'Stage (1–4)' },
 ];
 const SORT_SHORT: Record<SortKey, string> = {
   recent: 'Recent',
@@ -88,6 +125,8 @@ const SORT_SHORT: Record<SortKey, string> = {
   change: 'Day %',
   since: 'Since',
   close: 'LTP',
+  rs: 'RS',
+  stage: 'Stage',
 };
 const TIMEFRAME_SHORT: Record<Timeframe, string> = {
   day: 'Daily',
@@ -178,6 +217,7 @@ export default function App() {
   }, [theme]);
 
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [barsLoaded, setBarsLoaded] = useState(false);
   const [, setSnapshotSource] = useState<'cache' | 'network'>('network');
   const [booting, setBooting] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -220,6 +260,18 @@ export default function App() {
 
   const [direction, setDirection] = useState<Direction | 'all'>('all');
   const [query, setQuery] = useState('');
+  /** Cross-index lookup results for the search dropdown. */
+  const [lookup, setLookup] = useState<SymbolLookup | null>(null);
+  const [lookupBusy, setLookupBusy] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  /** Cross-index results the user expanded to see every holding index. */
+  const [expandedSymbols, setExpandedSymbols] = useState<Set<string>>(
+    new Set(),
+  );
+  /** Row to scroll to and flash after a search jump or index switch. */
+  const [flash, setFlash] = useState<{ symbol: string; token: number } | null>(
+    null,
+  );
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({
     key: 'recent',
     dir: 'asc',
@@ -250,6 +302,8 @@ export default function App() {
   const [researchSymbol, setResearchSymbol] = useState<string | null>(() =>
     researchSymbolFromHash(),
   );
+  /** Bulk/block deals page, driven by the URL hash. */
+  const [dealsRoute, setDealsRoute] = useState(() => dealsFromHash());
   /** Result dates per symbol, fetched once per index load. */
   const [results, setResults] = useState<Record<string, ResultInfo | null>>({});
   /** Quarterly EPS trends per symbol, fetched separately from the dates. */
@@ -258,6 +312,18 @@ export default function App() {
   const [delivery, setDelivery] = useState<Record<string, DeliveryInfo>>({});
 
   const clientRef = useRef<AnalysisClient | null>(null);
+
+  const ensureBars = useCallback(async () => {
+    if (barsLoaded) return;
+    const client = clientRef.current;
+    if (!client || !snapshot) return;
+    const bundle = await fetchBars();
+    if (bundle.version !== snapshot.version) {
+      throw new Error('The snapshot changed while loading bars. Reload the page.');
+    }
+    await client.attachBars(bundle);
+    setBarsLoaded(true);
+  }, [barsLoaded, snapshot]);
   /** Symbols already requested from /api/results, so a failure cannot loop. */
   const resultsAsked = useRef<Set<string>>(new Set());
   /** Same guard for /api/eps, which is slower because it parses XBRL. */
@@ -281,6 +347,7 @@ export default function App() {
   const provisional = Boolean(
     snapshot && market.open && snapshot.asOf === market.today,
   );
+  const partial = snapshot ? partialFreshness(snapshot) : null;
 
   const context = useMemo<AnalysisContext | null>(
     () =>
@@ -290,14 +357,31 @@ export default function App() {
     [snapshot, provisional, market.today],
   );
 
+  /** Version whose partial-data notice has already been shown. */
+  const announced = useRef<string | null>(null);
+
   const applySnapshot = useCallback((next: Snapshot, source: 'cache' | 'network') => {
     setSnapshot((current) => {
       if (current && current.version === next.version) return current;
       return next;
     });
+    setBarsLoaded(false);
     setSnapshotSource(source);
     setBooting(false);
     setError(null);
+
+    if (announced.current !== next.version) {
+      announced.current = next.version;
+      const partial = partialFreshness(next);
+      if (partial) {
+        setNotice(
+          `Partial update — ${partial.fresh}% of symbols refreshed` +
+            (partial.carried > 0
+              ? `, ${partial.carried} kept from the previous run.`
+              : '.'),
+        );
+      }
+    }
   }, []);
 
   /* ---------------------------------------------------------------- boot */
@@ -349,7 +433,12 @@ export default function App() {
         if (cancelled) return;
         applySnapshot(updated, 'network');
         void writeCachedSnapshot(updated);
-        setNotice('Newer snapshot loaded.');
+        const partial = partialFreshness(updated);
+        setNotice(
+          partial
+            ? `Newer snapshot loaded · ${partial.fresh}% fresh.`
+            : 'Newer snapshot loaded.',
+        );
       } catch {
         /* non-fatal: keep the current snapshot */
       }
@@ -361,14 +450,40 @@ export default function App() {
     };
   }, [applySnapshot]);
 
+  /**
+   * Index chosen last session. Read once, before any effect can overwrite the
+   * stored value with the primary index shown during boot.
+   */
+  const restoreIndex = useRef<string | null>(storedIndexKey());
+
+  // Remember the index across sessions.
+  useEffect(() => {
+    if (!indexKey) return;
+    // While the remembered lazy index is still loading, indexKey is only the
+    // primary fallback; writing it would forget what the user had chosen.
+    if (restoreIndex.current && restoreIndex.current !== indexKey) return;
+    try {
+      window.localStorage.setItem('mss-index', indexKey);
+    } catch {
+      /* private mode: the session still works, it just will not be remembered */
+    }
+  }, [indexKey]);
+
+  // The remembered index is on screen; further writes are ordinary choices.
+  useEffect(() => {
+    if (restoreIndex.current === indexKey) restoreIndex.current = null;
+  }, [indexKey]);
+
   /* ------------------------------------------------------ snapshot switch */
   useEffect(() => {
     if (!snapshot) return;
     setDatasets([]);
     setIndexKey((current) => {
-      if (current && snapshot.indices.some((item) => item.key === current)) {
+      if (current && snapshot.catalogue.some((item) => item.key === current)) {
         return current;
       }
+      // First paint is always the primary index; a remembered non-primary one
+      // loads in the background and takes over when it arrives.
       return snapshot.indices[0]?.key ?? null;
     });
     setSelected(null);
@@ -413,8 +528,14 @@ export default function App() {
     setComputing(true);
     const start = now();
 
-    client
-      .compute(indexKey, timeframe, confirmation, method, context)
+    const isDefault =
+      timeframe === 'day' &&
+      confirmation === 1 &&
+      method === 'fractal' &&
+      !context.provisional;
+
+    (isDefault || barsLoaded ? Promise.resolve() : ensureBars())
+      .then(() => client!.compute(indexKey, timeframe, confirmation, method, context))
       .then((result) => {
         if (cancelled) return;
         setRows(result.rows);
@@ -443,6 +564,8 @@ export default function App() {
     timeframe,
     confirmation,
     method,
+    barsLoaded,
+    ensureBars,
     dataRevision,
   ]);
 
@@ -456,8 +579,8 @@ export default function App() {
 
     let cancelled = false;
     setDetailLoading(true);
-    client
-      .detail(selected, timeframe, confirmation, method, context)
+    (barsLoaded ? Promise.resolve() : ensureBars())
+      .then(() => client!.detail(selected, timeframe, confirmation, method, context))
       .then((result) => {
         if (cancelled) return;
         setDetail(result.detail);
@@ -471,7 +594,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [selected, context, workerReady, timeframe, confirmation, method, dataRevision]);
+  }, [selected, context, workerReady, timeframe, confirmation, method, dataRevision, barsLoaded, ensureBars]);
 
   /* --------------------------------------------------------------- notice */
   useEffect(() => {
@@ -515,9 +638,13 @@ export default function App() {
 
   const moreIndices = useMemo(() => {
     const primary = new Set(snapshot?.indices.map((item) => item.key) ?? []);
+    // Only indices with a backfilled dataset are offered until NSE restores
+    // their historical feed. Add a key here after backfilling it.
+    const available = new Set(['NIFTY NEXT 50', 'NIFTY BANK']);
     const needle = moreQuery.trim().toUpperCase();
     return catalogue
       .filter((item) => !primary.has(item.key))
+      .filter((item) => available.has(item.key))
       .filter((item) => {
         if (!needle) return true;
         return (
@@ -542,6 +669,62 @@ export default function App() {
       (item) => !loadedKeys.has(item.key) && !primary.has(item.key),
     );
   }, [catalogue, loadedKeys, snapshot]);
+
+  /** Symbols held by the index on screen, for search result grouping. */
+  const currentSymbols = useMemo(
+    () => new Set(index?.symbols ?? []),
+    [index],
+  );
+
+  /** Matches inside the current index, shown first in the search panel. */
+  const searchMatches = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return [];
+    return rows
+      .filter(
+        (row) =>
+          row.symbol.toLowerCase().includes(needle) ||
+          row.name.toLowerCase().includes(needle),
+      )
+      .slice(0, 8);
+  }, [rows, query]);
+
+  /** Matches from other indices, minus anything already on screen. */
+  const crossMatches = useMemo(() => {
+    if (!lookup) return [];
+    return lookup.results
+      .filter((result) => !currentSymbols.has(result.symbol))
+      .slice(0, 10);
+  }, [lookup, currentSymbols]);
+
+  /**
+   * Debounced cross-index lookup behind the search box. A sequence token
+   * keeps a slow earlier response from overwriting a newer one.
+   */
+  const searchSeq = useRef(0);
+  useEffect(() => {
+    const needle = query.trim();
+    if (needle.length < 2) {
+      setLookup(null);
+      setLookupBusy(false);
+      return;
+    }
+    setLookupBusy(true);
+    const seq = ++searchSeq.current;
+    const timer = setTimeout(() => {
+      fetchSymbolLookup(needle)
+        .then((result) => {
+          if (searchSeq.current === seq) setLookup(result);
+        })
+        .catch(() => {
+          if (searchSeq.current === seq) setLookup(null);
+        })
+        .finally(() => {
+          if (searchSeq.current === seq) setLookupBusy(false);
+        });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query]);
 
   const visibleRows = useMemo(
     () => sortRows(filterRows(rows, { direction, query }), sort.key, sort.dir),
@@ -583,7 +766,10 @@ export default function App() {
   // The research page is a hash route so it can be linked and shared, and so
   // the browser's back button returns to the dashboard.
   useEffect(() => {
-    const onHash = () => setResearchSymbol(researchSymbolFromHash());
+    const onHash = () => {
+      setResearchSymbol(researchSymbolFromHash());
+      setDealsRoute(dealsFromHash());
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -669,28 +855,42 @@ export default function App() {
     });
   };
 
+  /** The index the user last explicitly asked for; pending loads yield to it. */
+  const intentRef = useRef<string | null>(null);
+
   const activateIndex = (key: string) => {
+    if (restoreIndex.current && restoreIndex.current !== key) {
+      restoreIndex.current = null;
+    }
+    intentRef.current = key;
     setIndexKey(key);
     setSelected(null);
     setMoreOpen(false);
   };
 
-  const loadIndex = async (info: IndexInfo) => {
-    const client = clientRef.current;
-    if (!snapshot || !client || loadingKey) return;
+  /** Chained so a selection made while another load runs queues, not drops. */
+  const loadQueue = useRef<Promise<void>>(Promise.resolve());
 
-    setMoreOpen(false);
-    setSelected(null);
-    setNotice(null);
+  const runLoadIndex = async (info: IndexInfo) => {
+    const client = clientRef.current;
+    if (!snapshot || !client) return;
+
     setLoadingKey(info.key);
     const started = now();
+
+    // The user's latest explicit choice wins: apply the switch only if they
+    // have not asked for a different index while this one was loading.
+    const applySwitch = () => {
+      if (intentRef.current !== info.key) return;
+      setIndexKey(info.key);
+    };
 
     try {
       const cached = await readCachedDataset(snapshot.version, info.key);
       if (cached) {
         await client.attach(cached);
         setDatasets((current) => upsertDataset(current, cached));
-        setIndexKey(info.key);
+        applySwitch();
         setDataRevision((value) => value + 1);
       }
 
@@ -701,14 +901,15 @@ export default function App() {
         }
         await client.attach(fresh);
         setDatasets((current) => upsertDataset(current, fresh));
-        setIndexKey(info.key);
+        applySwitch();
         setDataRevision((value) => value + 1);
         void writeCachedDataset(fresh);
+        const partial = partialFreshness(fresh);
         setNotice(
           `${fresh.index.name} loaded · ${fresh.index.symbols.length} constituents, ` +
             `${Object.keys(fresh.data).length} supplementary symbols${
               cached ? ' (updated)' : ''
-            }.`,
+            }${partial ? ` · ${partial.fresh}% fresh` : ''}.`,
         );
       } catch (caught) {
         if (!cached) throw caught;
@@ -724,6 +925,54 @@ export default function App() {
     }
   };
 
+  const loadIndex = (info: IndexInfo) => {
+    if (loadingKey === info.key) return;
+    // An explicit pick settles any pending restore of last session's index.
+    if (restoreIndex.current && restoreIndex.current !== info.key) {
+      restoreIndex.current = null;
+    }
+    setMoreOpen(false);
+    setSelected(null);
+    setNotice(null);
+    intentRef.current = info.key;
+    const run = loadQueue.current.then(() => runLoadIndex(info));
+    loadQueue.current = run.catch(() => undefined);
+    return run;
+  };
+
+  /**
+   * Keep a non-primary index loaded without the user asking twice: the
+   * remembered one on first paint, and the selected one after every snapshot
+   * version bump (which invalidates its cached dataset).
+   */
+  const autoIndex = useRef<string | null>(null);
+  useEffect(() => {
+    if (!snapshot || !indexKey) return;
+    const onPrimary = snapshot.indices.some((item) => item.key === indexKey);
+    const target = onPrimary ? restoreIndex.current : indexKey;
+    if (!target) return;
+    if (snapshot.indices.some((item) => item.key === target)) {
+      restoreIndex.current = null;
+      return;
+    }
+    const info = snapshot.catalogue.find((item) => item.key === target);
+    if (!info) {
+      restoreIndex.current = null;
+      return;
+    }
+    if (
+      datasets.some(
+        (item) => item.index.key === target && item.version === snapshot.version,
+      )
+    ) {
+      return;
+    }
+    const stamp = `${snapshot.version}|${target}`;
+    if (autoIndex.current === stamp) return;
+    autoIndex.current = stamp;
+    void loadIndex(info);
+  }, [snapshot, indexKey, datasets]);
+
   const handleMoreSelect = (info: IndexInfo) => {
     if (loadedKeys.has(info.key)) {
       activateIndex(info.key);
@@ -731,6 +980,62 @@ export default function App() {
     }
     void loadIndex(info);
   };
+
+  /**
+   * Jump to a symbol picked from the search panel. Symbols held by the index
+   * on screen only need a scroll+flash; anything else switches to the first
+   * index that holds it (preferring one already loaded) and then flashes.
+   */
+  const handleSearchSelect = (
+    symbol: string,
+    fromIndices: SymbolIndexRef[] = [],
+  ) => {
+    setSearchOpen(false);
+    // The jump has happened, so a filter from the previous index would only
+    // hide rows — reset it, along with any expanded index-chip lists.
+    setQuery('');
+    setExpandedSymbols(new Set());
+    setFlash({ symbol, token: Date.now() });
+    if (currentSymbols.has(symbol)) return;
+
+    const target =
+      fromIndices.find((ref) => loadedKeys.has(ref.key)) ?? fromIndices[0];
+    if (!target) {
+      setFlash(null);
+      return;
+    }
+    if (loadedKeys.has(target.key)) {
+      activateIndex(target.key);
+      return;
+    }
+    const info = catalogue.find((item) => item.key === target.key);
+    if (info) void loadIndex(info);
+    else setFlash(null);
+  };
+
+  /**
+   * Scroll to and flash the row for a search jump. The row may not exist yet
+   * (the target index is still loading), so poll briefly, then give up.
+   */
+  useEffect(() => {
+    if (!flash) return;
+    const selector = `[data-symbol="${CSS.escape(flash.symbol)}"]`;
+    const started = Date.now();
+    const timer = window.setInterval(() => {
+      const element = document.querySelector(selector);
+      if (element) {
+        window.clearInterval(timer);
+        element.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        window.setTimeout(() => setFlash(null), 2400);
+        return;
+      }
+      if (Date.now() - started > 8000) {
+        window.clearInterval(timer);
+        setFlash(null);
+      }
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [flash]);
 
   const indexPicker = (className: string) =>
     snapshot ? (
@@ -806,7 +1111,15 @@ export default function App() {
       applySnapshot(fresh, 'network');
       void writeCachedSnapshot(fresh);
       const serverVersion = await fetchServerVersion();
-      if (serverVersion) {
+      const partial = partialFreshness(fresh);
+      if (partial) {
+        setNotice(
+          `Snapshot rebuilt · ${partial.fresh}% refreshed` +
+            (partial.carried > 0
+              ? ` · ${partial.carried} carried from the previous run.`
+              : '.'),
+        );
+      } else if (serverVersion) {
         setNotice(`Snapshot rebuilt · ${serverVersion}`);
       } else {
         setNotice('Snapshot rebuilt.');
@@ -914,9 +1227,17 @@ export default function App() {
         <div className="topbar__row">
           <div className="brand">
             <span className="brand__mark" aria-hidden="true">
-              <span />
-              <span />
-              <span />
+              <svg viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M3 16.5 8 11l4 3 5-8 4 3"
+                  stroke="var(--up)"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <circle cx="8" cy="11" r="1.8" fill="var(--accent)" />
+                <circle cx="17" cy="6" r="2.2" fill="var(--down)" />
+              </svg>
             </span>
             <h1>Market structure</h1>
           </div>
@@ -936,7 +1257,35 @@ export default function App() {
                     <span className="tab__count">{item.symbols.length}</span>
                   </button>
                 ))}
-                {datasets.map((dataset) => (
+                {['NIFTY NEXT 50', 'NIFTY BANK'].map((key) => {
+                  const dataset = datasets.find((d) => d.index.key === key);
+                  const info = catalogue.find((i) => i.key === key);
+                  if (!info) return null;
+                  const isLoading = loadingKey === key;
+                  return (
+                    <button
+                      key={key}
+                      className={`tab ${key === indexKey ? 'is-active' : ''}`}
+                      onClick={() => {
+                        if (dataset) {
+                          activateIndex(key);
+                        } else {
+                          void loadIndex(info);
+                        }
+                      }}
+                      disabled={isLoading}
+                    >
+                      {isLoading ? <span className="spinner" /> : null}
+                      <span>{info.name}</span>
+                      <span className="tab__count">
+                        {dataset ? dataset.index.symbols.length : ''}
+                      </span>
+                    </button>
+                  );
+                })}
+                {datasets
+                  .filter((d) => !['NIFTY NEXT 50', 'NIFTY BANK'].includes(d.index.key))
+                  .map((dataset) => (
                   <button
                     key={dataset.index.key}
                     className={`tab ${
@@ -950,21 +1299,6 @@ export default function App() {
                     </span>
                   </button>
                 ))}
-                <button
-                  className={`tab tab--more ${moreOpen ? 'is-active' : ''}`}
-                  onClick={() => setMoreOpen((value) => !value)}
-                  disabled={
-                    !workerReady || catalogue.length <= snapshot.indices.length
-                  }
-                  aria-expanded={moreOpen}
-                  aria-haspopup="dialog"
-                >
-                  {loadingKey ? <span className="spinner" /> : null}
-                  <span>{loadingKey ? 'Loading…' : 'Load more'}</span>
-                  <span className="tab__count">
-                    {Math.max(catalogue.length - snapshot.indices.length, 0)}
-                  </span>
-                </button>
               </nav>
 
               {moreOpen && (
@@ -1023,6 +1357,9 @@ export default function App() {
                 <span className="asof__meta">
                   {formatDate(snapshot.asOf)} ·{' '}
                   {provisional ? 'provisional' : 'EOD'}
+                  {partial && (
+                    <span className="asof__fresh">{partial.fresh}% fresh</span>
+                  )}
                 </span>
               </div>
             )}
@@ -1065,6 +1402,33 @@ export default function App() {
                   <path d="M13.4 10.3A5.6 5.6 0 0 1 5.7 2.6a5.7 5.7 0 1 0 7.7 7.7Z" />
                 </svg>
               )}
+            </button>
+            <button
+              className="btn btn--ghost btn--deals-icon"
+              onClick={() => {
+                window.location.hash = '#/deals';
+              }}
+              title="Bulk and block deal disclosures"
+              aria-label="Bulk and block deals"
+            >
+              <svg
+                className="icon"
+                viewBox="0 0 20 20"
+                width="22"
+                height="22"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="1.5" y="6" width="17" height="12" rx="2" />
+                <path d="M6.5 6V4a3.5 3.5 0 0 1 7 0v2" />
+                <path d="M9 12.4v-1.2a1 1 0 0 1 2 0v1.2" />
+                <rect x="7.8" y="12.4" width="4.4" height="3.8" rx="0.8" />
+                <circle cx="10" cy="14.3" r="0.45" />
+              </svg>
             </button>
             <button
               className="btn btn--ghost btn--refresh"
@@ -1207,15 +1571,151 @@ export default function App() {
                 </div>
               </Dropdown>
 
-              <input
-                className="controls__search"
-                type="search"
-                aria-label="Search"
-                title="Search"
-                value={query}
-                placeholder="Symbol or company"
-                onChange={(event) => setQuery(event.target.value)}
-              />
+              <div className="controls__search-box">
+                <input
+                  className="controls__search"
+                  type="search"
+                  aria-label="Search"
+                  title="Search"
+                  value={query}
+                  placeholder="Symbol or company"
+                  autoComplete="off"
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    // Typing while already focused must reopen the panel:
+                    // after a selection the input keeps focus, so onFocus
+                    // alone would never fire again.
+                    setSearchOpen(true);
+                  }}
+                  onFocus={() => setSearchOpen(true)}
+                  onBlur={() => setSearchOpen(false)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                      // Close just the panel, not the page behind it.
+                      event.stopPropagation();
+                      setSearchOpen(false);
+                    }
+                  }}
+                />
+                {searchOpen &&
+                  query.trim().length > 0 &&
+                  (searchMatches.length > 0 ||
+                    crossMatches.length > 0 ||
+                    lookupBusy) && (
+                    <div
+                      className="search-panel"
+                      role="listbox"
+                      aria-label="Search results"
+                    >
+                      {searchMatches.length > 0 && (
+                        <>
+                          <span className="search-panel__label">
+                            In {index?.short ?? 'this index'}
+                          </span>
+                          {searchMatches.map((row) => (
+                            <button
+                              key={row.symbol}
+                              type="button"
+                              role="option"
+                              aria-selected
+                              className="search-panel__item"
+                              onMouseDown={(event) => event.preventDefault()}
+                              onClick={() => handleSearchSelect(row.symbol)}
+                            >
+                              <span className="search-panel__sym">
+                                {row.symbol}
+                              </span>
+                              <span className="search-panel__name">
+                                {row.name}
+                              </span>
+                            </button>
+                          ))}
+                        </>
+                      )}
+                      {(crossMatches.length > 0 || lookupBusy) && (
+                        <>
+                          <span className="search-panel__label">
+                            {lookupBusy && crossMatches.length === 0
+                              ? 'Other indices · searching…'
+                              : 'Other indices'}
+                          </span>
+                          {crossMatches.map((result) => {
+                            const showAll =
+                              expandedSymbols.has(result.symbol) ||
+                              result.indices.length <= 3;
+                            return (
+                              <div
+                                key={result.symbol}
+                                className="search-panel__item search-panel__item--multi"
+                              >
+                                <button
+                                  type="button"
+                                  className="search-panel__sym search-panel__symbtn"
+                                  title={`Open ${result.symbol} in its first index`}
+                                  onMouseDown={(event) => event.preventDefault()}
+                                  onClick={() =>
+                                    handleSearchSelect(
+                                      result.symbol,
+                                      result.indices,
+                                    )
+                                  }
+                                >
+                                  {result.symbol}
+                                </button>
+                                <span className="search-panel__chips">
+                                  {(showAll
+                                    ? result.indices
+                                    : result.indices.slice(0, 3)
+                                  ).map((ref) => (
+                                    <button
+                                      key={ref.key}
+                                      type="button"
+                                      className="search-panel__chip"
+                                      title={`Open ${result.symbol} in ${ref.key}`}
+                                      onMouseDown={(event) =>
+                                        event.preventDefault()
+                                      }
+                                      onClick={() =>
+                                        handleSearchSelect(result.symbol, [ref])
+                                      }
+                                    >
+                                      {ref.short}
+                                    </button>
+                                  ))}
+                                  {!showAll && (
+                                    <button
+                                      type="button"
+                                      className="search-panel__chip search-panel__chip--more"
+                                      title="Show every holding index"
+                                      onMouseDown={(event) =>
+                                        event.preventDefault()
+                                      }
+                                      onClick={() =>
+                                        setExpandedSymbols((current) => {
+                                          const next = new Set(current);
+                                          next.add(result.symbol);
+                                          return next;
+                                        })
+                                      }
+                                    >
+                                      +{result.indices.length - 3}
+                                    </button>
+                                  )}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </>
+                      )}
+                      {lookup && lookup.coverage.loaded < lookup.coverage.total && (
+                        <span className="search-panel__foot">
+                          Index coverage warming up ·{' '}
+                          {lookup.coverage.loaded}/{lookup.coverage.total}
+                        </span>
+                      )}
+                    </div>
+                  )}
+              </div>
             </div>
 
             <div className="statline" aria-label="Index summary">
@@ -1279,16 +1779,30 @@ export default function App() {
           <section className="panel">
             {visibleRows.length === 0 ? (
               <div className="empty">
-                <p>No stocks match the current filters.</p>
-                <button
-                  className="btn btn--ghost"
-                  onClick={() => {
-                    setDirection('all');
-                    setQuery('');
-                  }}
-                >
-                  Clear filters
-                </button>
+                {rows.length === 0 && direction === 'all' && query === '' ? (
+                  <>
+                    <p>
+                      No historical data for this index. NSE's historical feed is
+                      currently unavailable, so only Nifty 50 has full history.
+                    </p>
+                    <p className="empty__hint">
+                      Other indices will populate once the feed recovers.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p>No stocks match the current filters.</p>
+                    <button
+                      className="btn btn--ghost"
+                      onClick={() => {
+                        setDirection('all');
+                        setQuery('');
+                      }}
+                    >
+                      Clear filters
+                    </button>
+                  </>
+                )}
               </div>
             ) : (
               <Table
@@ -1301,6 +1815,7 @@ export default function App() {
                 results={results}
                 eps={eps}
                 delivery={delivery}
+                flashSymbol={flash?.symbol ?? null}
               />
             )}
 
@@ -1316,6 +1831,15 @@ export default function App() {
               <span>
                 Data: NSE charting API · raw OHLCV ·{' '}
                 {formatDateTime(snapshot.generatedAt)}
+                {partial && (
+                  <>
+                    {' '}
+                    · {partial.fresh}% refreshed
+                    {partial.carried > 0
+                      ? ` · ${partial.carried} symbols carried from the previous run`
+                      : ''}
+                  </>
+                )}
               </span>
               <span>
                 52W is today’s close inside the year’s low–high; EPS is the
@@ -1323,8 +1847,9 @@ export default function App() {
                 filing date with that quarter’s end in brackets (a centre dot
                 adds the next meeting once announced); DEL is seven sessions of
                 delivered vs intraday volume; Vol is traded quantity for the
-                selected timeframe. On wide screens DEL and Vol have their own
-                columns.
+                selected timeframe. Stage is the 30-week cycle around the 150-day average
+                (1 base, 2 advance, 3 distribution, 4 decline). Hover the cell
+                for the stage the stock came from and how long it has held.
               </span>
             </footer>
           </section>
@@ -1347,7 +1872,10 @@ export default function App() {
               <p>
                 “Broken level” is the swing that failed; “close @ shift” is the
                 confirming close. “Since shift” measures the move from that
-                close to today. R/S are the nearest unbroken swing high and low.
+                close to today. RS ranks the weighted 12-month return 1–99
+                against the stocks in the selected index, and the caret beside
+                it shows whether that rank rose or fell over the last quarter.
+                R/S are the nearest unbroken swing high and low.
               </p>
             </div>
             <div>
@@ -1408,17 +1936,35 @@ export default function App() {
           symbol={researchSymbol}
           row={rows.find((item) => item.symbol === researchSymbol) ?? null}
           onClose={() => {
-            // Clear the route without pushing another entry; back then returns
-            // to the dashboard instead of reopening this page.
-            window.history.replaceState(
-              window.history.state,
-              '',
-              window.location.pathname + window.location.search,
-            );
+            // Only rewrite the URL when the page came from its own hash route;
+            // opened over the deals page it is plain state, so the deals route
+            // stays intact for when the overlay closes.
+            if (researchSymbolFromHash()) {
+              window.history.replaceState(
+                window.history.state,
+                '',
+                window.location.pathname + window.location.search,
+              );
+            }
             setResearchSymbol(null);
           }}
         />
       )}
+
+       {dealsRoute.open && (
+         <DealsPage
+           symbol={dealsRoute.symbol}
+           onResearch={(symbol) => setResearchSymbol(symbol)}
+           onClose={() => {
+             window.history.replaceState(
+               window.history.state,
+               '',
+               window.location.pathname + window.location.search,
+             );
+             setDealsRoute({ open: false, symbol: null });
+           }}
+         />
+       )}
 
       {snapshot && (
         <BacktestPanel
@@ -1427,6 +1973,7 @@ export default function App() {
           client={clientRef.current}
           workerReady={workerReady}
           provisional={provisional}
+          ensureBars={ensureBars}
           onClose={() => setBacktestOpen(false)}
           onInspectTrade={handleInspectTrade}
         />

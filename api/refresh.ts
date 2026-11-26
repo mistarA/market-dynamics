@@ -1,8 +1,18 @@
 import { put } from '@vercel/blob';
 import { buildSnapshot } from '../src/lib/buildSnapshot.js';
+import type { BuildReport } from '../src/lib/buildSnapshot.js';
+import { istMarketState } from '../src/lib/date.js';
+import { appendFromBhavcopy } from '../src/lib/server/append.js';
+import type { AppendResult } from '../src/lib/server/append.js';
 import { runtime } from '../src/lib/server/runtime.js';
-import { readScripcodes, writeScripcodes } from '../src/lib/server/state.js';
+import {
+  readCoreSnapshot,
+  readScripcodes,
+  writeScripcodes,
+} from '../src/lib/server/state.js';
 import type { CatalogueCache } from '../src/lib/server/catalogue.js';
+import { fetchSymbols, type ScripcodeMap } from '../src/lib/symbols.js';
+import type { Snapshot } from '../src/lib/types.js';
 
 /**
  * Rebuild the core snapshot from the NSE charting API and publish it to Blob.
@@ -26,8 +36,44 @@ type Res = {
 const SNAPSHOT_PATH = 'snapshots/snapshot.json';
 const VERSION_PATH = 'snapshots/version.json';
 
+/**
+ * Publish once at least this share of the universe came back fresh. Below it
+ * NSE is blocked broadly, the carried-forward data would dominate, and the
+ * previous snapshot is the better answer.
+ */
+const MIN_FRESH_COVERAGE = 0.7;
+/** Fetch budget; the function is capped at 60s including the Blob writes. */
+const FETCH_BUDGET_MS = 42_000;
+
 function headerValue(value: string | string[] | undefined): string {
   return Array.isArray(value) ? (value[0] ?? '') : (value ?? '');
+}
+
+/** NSE gateway pages are HTML; keep them out of API responses and logs. */
+function cleanMessage(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error);
+  const text = raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  return text.length > 220 ? `${text.slice(0, 220)}…` : text;
+}
+
+/**
+ * One cheap symbol decides whether the charting API is serving bars at all.
+ * While it answers with empty series, running the full 50-symbol build only
+ * burns the function budget that the bhavcopy catch-up needs.
+ */
+async function chartingHasBars(
+  scripcodes: ScripcodeMap,
+  fromDate: string,
+  toDate: string,
+): Promise<boolean> {
+  const probe = await fetchSymbols(['RELIANCE'], {
+    scripcodes,
+    fromDate,
+    toDate,
+    concurrency: 1,
+    deadlineAt: Date.now() + 15_000,
+  }).catch(() => null);
+  return (probe?.reports[0]?.bars ?? 0) > 0;
 }
 
 export default async function handler(req: Req, res: Res) {
@@ -65,31 +111,166 @@ export default async function handler(req: Req, res: Res) {
 
   try {
     const scripcodes = await readScripcodes(rt);
-    const { snapshot, report } = await buildSnapshot({
-      years: 3,
-      concurrency: 8,
-      writeLocal: local,
-      scripcodes,
-    });
+    const previous = await readCoreSnapshot(rt);
+    const cachedCatalogue = await rt.store.read<CatalogueCache>(rt.path.catalogue);
 
-    if (report.coverage < 0.95) {
+    // Save resolved scripcodes even when the run is partial. They are what lets
+    // the next refresh skip symbolsDynamic, the endpoint that 403s under load.
+    const build = async () => {
+      try {
+        return await buildSnapshot({
+          years: 3,
+          // Gentle enough to stay under NSE's throttle on a normal evening.
+          concurrency: 6,
+          writeLocal: local,
+          scripcodes,
+          previous,
+          catalogue: cachedCatalogue?.indices,
+          budgetMs: FETCH_BUDGET_MS,
+        });
+      } finally {
+        try {
+          await writeScripcodes(rt, scripcodes);
+        } catch (error) {
+          console.error(
+            JSON.stringify({
+              phase: 'scripcodes',
+              ok: false,
+              error: cleanMessage(error),
+            }),
+          );
+        }
+      }
+    };
+
+    let snapshot: Snapshot | null = null;
+    let report: BuildReport | null = null;
+    let failure: string | null = null;
+
+    const market = istMarketState();
+    const probeFrom = new Date(
+      Date.parse(`${market.today}T00:00:00Z`) - 30 * 86_400_000,
+    )
+      .toISOString()
+      .slice(0, 10);
+    const chartingLive = await chartingHasBars(
+      scripcodes,
+      probeFrom,
+      market.today,
+    );
+
+    if (!chartingLive) {
+      failure = 'NSE charting returned no bars (outage)';
       console.error(
+        JSON.stringify({ phase: 'probe', ok: false, charting: 'empty' }),
+      );
+    } else {
+      try {
+        const built = await build();
+        if (built.report.coverage >= MIN_FRESH_COVERAGE) {
+          snapshot = built.snapshot;
+          report = built.report;
+        } else {
+          failure = `NSE returned fresh bars for only ${Math.round(
+            built.report.coverage * 100,
+          )}% of symbols`;
+          console.error(
+            JSON.stringify({
+              phase: 'validate',
+              ok: false,
+              coverage: built.report.coverage,
+              covered: built.report.covered,
+              carried: built.report.carried,
+              failed: built.report.failed,
+            }),
+          );
+        }
+      } catch (error) {
+        failure = cleanMessage(error);
+        console.error(
+          JSON.stringify({ phase: 'build', ok: false, error: failure }),
+        );
+      }
+    }
+
+    // The charting API currently answers with empty series for every symbol.
+    // Rather than publish nothing, move the snapshot forward from the daily
+    // bhavcopy archive, which still works.
+    let appended: AppendResult | null = null;
+    if (!snapshot) {
+      try {
+        appended = previous ? await appendFromBhavcopy(previous) : null;
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            phase: 'bhavcopy',
+            ok: false,
+            error: cleanMessage(error),
+          }),
+        );
+      }
+      if (!appended) {
+        // Already current (or no newer session yet): re-publish the existing
+        // snapshot with the split payload so core/bars stay in sync.
+        if (previous && market.today <= previous.asOf) {
+          snapshot = previous;
+          console.log(
+            JSON.stringify({
+              phase: 'bhavcopy',
+              ok: true,
+              asOf: previous.asOf,
+              sessions: 0,
+              note: 'already current',
+            }),
+          );
+        } else {
+          res.status(502).json({
+            error: failure ?? 'Refresh failed',
+            detail: previous
+              ? `No bhavcopy session newer than ${previous.asOf}`
+              : 'No previous snapshot to append to',
+          });
+          return;
+        }
+      } else {
+        snapshot = appended.snapshot;
+        console.log(
+          JSON.stringify({
+            phase: 'bhavcopy',
+            ok: true,
+            asOf: snapshot.asOf,
+            sessions: appended.sessions,
+            covered: appended.covered,
+            total: appended.total,
+          }),
+        );
+      }
+    }
+
+    if (report && report.carried > 0) {
+      console.warn(
         JSON.stringify({
           phase: 'validate',
-          ok: false,
+          ok: true,
+          partial: true,
           coverage: report.coverage,
-          failed: report.failed,
+          covered: report.covered,
+          carried: report.carried,
+          retried: report.retried,
+          recovered: report.recovered,
+          stale: report.stale,
         }),
       );
-      res.status(502).json({
-        error: 'Snapshot coverage below 95%',
-        coverage: report.coverage,
-        failed: report.symbols
-          .filter((row) => row.error)
-          .map((row) => ({ symbol: row.symbol, error: row.error })),
-      });
-      return;
     }
+
+    const coverage = report?.coverage ?? snapshot.coverage ?? 0;
+    const covered =
+      report?.covered ??
+      (appended && appended.total > 0 ? appended.covered / appended.total : 1);
+    const carried = report?.carried ?? snapshot.carried ?? 0;
+    const retried = report?.retried ?? 0;
+    const recovered = report?.recovered ?? 0;
+    const stale = report?.stale ?? 0;
 
     const body = JSON.stringify(snapshot);
     const version = {
@@ -114,6 +295,25 @@ export default async function handler(req: Req, res: Res) {
         addRandomSuffix: false,
         cacheControlMaxAge: 0,
       });
+      // Split payload: first paint only needs rows + meta. Bars are lazy.
+      const coreBody = JSON.stringify({ ...snapshot, symbols: {}, rows: snapshot.rows });
+      const barsBody = JSON.stringify({
+        version: snapshot.version,
+        asOf: snapshot.asOf,
+        symbols: snapshot.symbols,
+      });
+      await put('snapshots/core.json', coreBody, {
+        access: 'public',
+        contentType: 'application/json',
+        addRandomSuffix: false,
+        cacheControlMaxAge: 60,
+      });
+      await put('snapshots/bars.json', barsBody, {
+        access: 'public',
+        contentType: 'application/json',
+        addRandomSuffix: false,
+        cacheControlMaxAge: 60,
+      });
     }
 
     const catalogueCache: CatalogueCache = {
@@ -131,10 +331,17 @@ export default async function handler(req: Req, res: Res) {
         ok: true,
         version: snapshot.version,
         asOf: snapshot.asOf,
-        coverage: report.coverage,
+        source: snapshot.source,
+        sessions: appended?.sessions.length ?? 0,
+        coverage,
+        covered,
+        carried,
+        retried,
+        recovered,
+        stale,
         indices: snapshot.catalogue.length,
-        fetchMs: report.timings.fetchMs,
-        writeMs: report.timings.writeMs,
+        fetchMs: report?.timings.fetchMs ?? 0,
+        writeMs: report?.timings.writeMs ?? 0,
         durationMs,
         bytes: body.length,
       }),
@@ -143,11 +350,17 @@ export default async function handler(req: Req, res: Res) {
     res.status(200).json({
       ok: true,
       ...version,
-      coverage: report.coverage,
+      source: snapshot.source,
+      coverage,
+      covered,
+      carried,
+      retried,
+      recovered,
+      sessions: appended?.sessions.length ?? 0,
       durationMs,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = cleanMessage(error);
     console.error(JSON.stringify({ phase: 'refresh', ok: false, error: message }));
     res.status(500).json({ error: message });
   }

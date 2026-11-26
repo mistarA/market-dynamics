@@ -1,0 +1,8 @@
+name = "nse-proxy"
+main = "src/index.js"
+compatibility_date = "2026-11-23"
+
+# Run near NSE rather than near the caller: this Worker only exists to make
+# subrequests, so placement matters more than ingress latency.
+[placement]
+mode = "smart"

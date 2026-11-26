@@ -121,15 +121,21 @@ export default async function handler(req: Req, res: Res) {
     }
 
     const scripcodes = await readScripcodes(rt);
+    // The previous build (any version) is the fallback for symbols that fail
+    // today. The versioned path stays the one clients read.
+    const previousPath = rt.path.index(info.slug);
+    const previous = await rt.store.read<IndexDataset>(previousPath);
     const { dataset, report } = await buildIndexDataset({
       info,
       core,
       scripcodes,
-      concurrency: 8,
+      concurrency: 6,
+      previous,
     });
 
     if (rt.persist) {
-      await rt.store.write(indexPath, dataset);
+      await rt.store.write(indexPath, dataset, { cacheControlMaxAge: 31536000 });
+      await rt.store.write(previousPath, dataset, { cacheControlMaxAge: 31536000 });
       await writeScripcodes(rt, scripcodes);
     }
 
@@ -142,6 +148,9 @@ export default async function handler(req: Req, res: Res) {
         reused: report.reused,
         fetched: report.fetched,
         failed: report.failed,
+        carried: report.carried,
+        coverage: report.coverage,
+        covered: report.covered,
         fetchMs: report.fetchMs,
         durationMs: Date.now() - started,
         bytes: JSON.stringify(dataset).length,
@@ -157,6 +166,8 @@ export default async function handler(req: Req, res: Res) {
         key: dataset.index.key,
         url,
         cached: false,
+        coverage: dataset.coverage,
+        carried: dataset.carried,
         report,
       });
     } else {

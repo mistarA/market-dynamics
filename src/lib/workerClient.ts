@@ -8,6 +8,7 @@ import type {
   Row,
   Snapshot,
   SnapshotIndex,
+  SnapshotSymbol,
   SwingMethod,
   Timeframe,
 } from './types';
@@ -110,6 +111,19 @@ export class AnalysisClient {
       type: 'attach',
       requestId: this.sequence,
       dataset,
+    });
+  }
+
+  attachBars(bars: {
+    version: string;
+    asOf: string;
+    symbols: Record<string, SnapshotSymbol>;
+  }): Promise<AttachResult> {
+    this.sequence += 1;
+    return this.request<AttachResult>({
+      type: 'attachBars',
+      requestId: this.sequence,
+      bars,
     });
   }
 

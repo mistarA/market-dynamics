@@ -1,7 +1,8 @@
-import { aggregate } from './aggregate';
-import { computeStructure } from './mss';
-import { findPivots } from './pivots';
-import { ATR_PERIOD, EXTERNAL_ATR_MULTIPLE, findZigzagPivots } from './swings';
+import { aggregate } from './aggregate.js';
+import { computeStructure } from './mss.js';
+import { findPivots } from './pivots.js';
+import { computeStage } from './stage.js';
+import { ATR_PERIOD, EXTERNAL_ATR_MULTIPLE, findZigzagPivots } from './swings.js';
 import type {
   AnalysisContext,
   Bar,
@@ -37,6 +38,112 @@ export type Analysis = {
 function round(value: number, digits = 2): number {
   const factor = 10 ** digits;
   return Math.round(value * factor) / factor;
+}
+
+/** Trading days in a quarter, the step IBD uses to weight the 12-month return. */
+const RS_QUARTER = 63;
+
+/**
+ * Weighted 12-month return ending at `end`: the latest quarter counts double
+ * (40/20/20/20), the convention behind IBD's RS Rating. Measuring from an
+ * explicit end bar also gives the same score one quarter ago, which is what
+ * the trend arrow compares against.
+ */
+function relativeStrengthScoreAt(bars: Bar[], end: number): number | null {
+  if (end < RS_QUARTER * 4) return null;
+  const closeAt = (back: number) => bars[end - back].c;
+  const closes = [
+    closeAt(0),
+    closeAt(RS_QUARTER),
+    closeAt(RS_QUARTER * 2),
+    closeAt(RS_QUARTER * 3),
+    closeAt(RS_QUARTER * 4),
+  ];
+  if (closes.some((close) => !(close > 0))) return null;
+  const score =
+    0.4 * (closes[0] / closes[1] - 1) +
+    0.2 * (closes[1] / closes[2] - 1) +
+    0.2 * (closes[2] / closes[3] - 1) +
+    0.2 * (closes[3] / closes[4] - 1);
+  return round(score * 100, 2);
+}
+
+/**
+ * Relative strength score for the latest bar.
+ *
+ * Always measured on daily bars, whatever timeframe the table is showing, so
+ * the number stays put when the view switches to weekly or monthly.
+ */
+export function relativeStrengthScore(bars: Bar[]): number | null {
+  return relativeStrengthScoreAt(bars, bars.length - 1);
+}
+
+/**
+ * Percentile rank spread over 1–99. Ties share the lower rank so a cluster of
+ * identical scores does not fake a spread; the weakest name still gets 1.
+ */
+function percentileRatings(
+  scored: { row: Row; score: number }[],
+): Map<Row, number> {
+  const ratings = new Map<Row, number>();
+  const sorted = [...scored].sort((a, b) => a.score - b.score);
+  let index = 0;
+  while (index < sorted.length) {
+    let next = index;
+    while (next < sorted.length && sorted[next].score === sorted[index].score) {
+      next += 1;
+    }
+    const ratio = sorted.length === 1 ? 0.5 : index / (sorted.length - 1);
+    const rating = Math.min(99, Math.max(1, Math.round(ratio * 98) + 1));
+    for (let i = index; i < next; i += 1) ratings.set(sorted[i].row, rating);
+    index = next;
+  }
+  return ratings;
+}
+
+/**
+ * Fill rsScore/rsRating/rsExcess/rsTrend for a whole index in one pass. The
+ * rating is a percentile inside this index only, so the same stock can rate
+ * differently against the Nifty 50 and the smallcap 250. Symbols without a full
+ * year of bars are left out of the ranking and keep a null rating.
+ *
+ * rsTrend is the change in that percentile over the last quarter: the same
+ * weighting applied to bars that ended 63 sessions ago, ranked against the
+ * same index. It answers "is this leadership improving or fading", which the
+ * level alone cannot.
+ */
+export function applyRelativeStrength(
+  rows: Row[],
+  barsFor: (symbol: string) => Bar[],
+): void {
+  const current: { row: Row; score: number }[] = [];
+  const prior: { row: Row; score: number }[] = [];
+
+  for (const row of rows) {
+    const bars = barsFor(row.symbol);
+    const score = relativeStrengthScore(bars);
+    row.rsScore = score;
+    if (score !== null) current.push({ row, score });
+
+    const before = relativeStrengthScoreAt(bars, bars.length - 1 - RS_QUARTER);
+    if (before !== null) prior.push({ row, score: before });
+  }
+  if (current.length === 0) return;
+
+  const mean =
+    current.reduce((sum, item) => sum + item.score, 0) / current.length;
+  for (const item of current) {
+    item.row.rsExcess = round(item.score - mean, 2);
+  }
+
+  const ratings = percentileRatings(current);
+  for (const [row, rating] of ratings) row.rsRating = rating;
+
+  const previous = percentileRatings(prior);
+  for (const [row, rating] of previous) {
+    const now = row.rsRating;
+    if (now !== null) row.rsTrend = now - rating;
+  }
 }
 
 /**
@@ -141,6 +248,13 @@ export function analyse(
     low52: low52 !== null ? round(low52, 2) : null,
     rangePos: rangePos !== null ? round(rangePos, 4) : null,
     offHighPct,
+    // Relative strength is ranked across the index, so analyse() leaves it
+    // empty; applyRelativeStrength() fills these in one pass over the rows.
+    rsScore: null,
+    rsRating: null,
+    rsExcess: null,
+    rsTrend: null,
+    stage: computeStage(daily),
     barCount: bars.length,
     lastDate,
     provisional: context.provisional && lastDate === context.today,
@@ -169,7 +283,14 @@ export function analyse(
   return { row, detail };
 }
 
-export type SortKey = 'recent' | 'symbol' | 'change' | 'since' | 'close';
+export type SortKey =
+  | 'recent'
+  | 'symbol'
+  | 'change'
+  | 'since'
+  | 'close'
+  | 'rs'
+  | 'stage';
 
 export function sortRows(rows: Row[], key: SortKey, direction: 'asc' | 'desc'): Row[] {
   const factor = direction === 'asc' ? 1 : -1;
@@ -200,6 +321,23 @@ if (key === 'since') {
       if (aMissing) return 1;
       if (bMissing) return -1;
       return (aVal! - bVal!) * factor || a.symbol.localeCompare(b.symbol);
+    }
+    if (key === 'stage') {
+      // Numeric order: ascending walks S1 → S4, descending puts markdown first.
+      const aVal = a.stage?.current ?? null;
+      const bVal = b.stage?.current ?? null;
+      if (aVal === null && bVal === null) return a.symbol.localeCompare(b.symbol);
+      if (aVal === null) return 1;
+      if (bVal === null) return -1;
+      return (aVal - bVal) * factor || a.symbol.localeCompare(b.symbol);
+    }
+    if (key === 'rs') {
+      const aVal = a.rsRating;
+      const bVal = b.rsRating;
+      if (aVal === null && bVal === null) return a.symbol.localeCompare(b.symbol);
+      if (aVal === null) return 1;
+      if (bVal === null) return -1;
+      return (aVal - bVal) * factor || a.symbol.localeCompare(b.symbol);
     }
     const field = key === 'change' ? 'changePct' : 'close';
     const aValue = a[field] ?? (factor === 1 ? Infinity : -Infinity);

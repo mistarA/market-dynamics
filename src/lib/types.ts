@@ -48,9 +48,15 @@ export type Snapshot = {
   historyFrom: string;
   /** Every index NSE returns, in display order. */
   catalogue: IndexInfo[];
-  /** The first four catalogue entries, with memberships and bars. */
+  /** The leading catalogue entries, with memberships and bars. */
   indices: SnapshotIndex[];
   symbols: Record<string, SnapshotSymbol>;
+  /** Precomputed table rows for the default view (day / 1 / fractal). */
+  rows?: Row[];
+  /** Share of the universe fetched fresh in this run (1 when complete). */
+  coverage?: number;
+  /** Symbols carried forward from the previous snapshot after NSE failures. */
+  carried?: number;
 };
 
 /**
@@ -62,6 +68,12 @@ export type IndexDataset = {
   asOf: string;
   index: SnapshotIndex;
   data: Record<string, SnapshotSymbol>;
+  /** Precomputed table rows for the default view. */
+  rows?: Row[];
+  /** Share of the supplementary symbols fetched fresh (1 when complete). */
+  coverage?: number;
+  /** Supplementary symbols carried from the previous build of this index. */
+  carried?: number;
 };
 
 export type ResolvedSymbol = {
@@ -127,6 +139,25 @@ export type AnalysisContext = {
 
 export type RowStatus = 'ok' | 'insufficient' | 'stale';
 
+/** Weinstein stage: 1 base, 2 advance, 3 distribution, 4 decline. */
+export type Stage = 1 | 2 | 3 | 4;
+
+export type StageInfo = {
+  current: Stage;
+  /** Stage in force before the current one; null if it never changed. */
+  previous: Stage | null;
+  /** Date the current stage was confirmed. */
+  since: string;
+  /** Bars since the transition (0 on the confirming bar). */
+  sessions: number;
+  /** Bars the previous stage lasted. */
+  previousSessions: number | null;
+  /** 150-day average change over the last 22 sessions, in percent. */
+  slopePct: number;
+  /** Close against the 150-day average, in percent. */
+  distancePct: number;
+};
+
 export type Row = {
   symbol: string;
   name: string;
@@ -155,6 +186,22 @@ export type Row = {
   rangePos: number | null;
   /** Percent below the 52-week high (zero or negative). */
   offHighPct: number | null;
+  /**
+   * Weighted 12-month return used for relative strength, in percent. Null when
+   * the symbol lacks a full year of daily bars (recent listings).
+   */
+  rsScore: number | null;
+  /** rsScore percentile against the other stocks in the same index, 1–99. */
+  rsRating: number | null;
+  /** rsScore minus the index average of rsScore, in percentage points. */
+  rsExcess: number | null;
+  /**
+   * Change in the RS percentile over the last quarter, in rating points.
+   * Positive means the stock is climbing the index ranking.
+   */
+  rsTrend: number | null;
+  /** Primary-trend stage from daily bars; null when history is too short. */
+  stage: StageInfo | null;
   barCount: number;
   lastDate: string;
   provisional: boolean;
@@ -358,4 +405,40 @@ export type DeliveryDay = {
 /** Last seven trading days, oldest first. */
 export type DeliveryInfo = {
   days: DeliveryDay[];
+};
+
+/* ------------------------------------------------------------ bulk / block */
+
+export type DealType = 'bulk' | 'block';
+export type DealSide = 'BUY' | 'SELL';
+
+/** One disclosed bulk or block deal line from NSE. */
+export type Deal = {
+  id: string;
+  type: DealType;
+  /** Trading date, ISO. */
+  date: string;
+  symbol: string;
+  name: string;
+  client: string | null;
+  side: DealSide;
+  /** Quantity traded, in shares. */
+  qty: number;
+  /** Weighted average trade price. */
+  price: number;
+  /** qty × price, in rupees. */
+  value: number;
+  remarks: string | null;
+};
+
+/** A bulk/block deal window, oldest date first in `from`/`to`. */
+export type DealsResponse = {
+  from: string;
+  to: string;
+  /** Latest session present in the data, used by the "Latest" view. */
+  asOf: string | null;
+  deals: Deal[];
+  /** Deal types that failed to load; the rest of the data is still usable. */
+  failed: DealType[];
+  cached: boolean;
 };

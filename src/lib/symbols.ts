@@ -1,5 +1,5 @@
 import { fetchDaily, resolveSymbol } from './sources/charting.js';
-import { mapPool } from './concurrency.js';
+import { mapPool, type Cooldown, isRateLimit } from './concurrency.js';
 import type { Bar, BarTuple, ResolvedSymbol, SnapshotSymbol } from './types.js';
 
 /**
@@ -36,8 +36,17 @@ export type FetchSymbolsOptions = {
   fromDate: string;
   toDate: string;
   concurrency?: number;
+  /** Epoch ms after which no new symbol is started. Keeps a serverless run
+   * inside its function limit instead of being killed with nothing published. */
+  deadlineAt?: number;
+  /** Shared pause so every worker backs off together when NSE throttles. */
+  cooldown?: Cooldown;
   onProgress?: (done: number, total: number, symbol: string) => void;
 };
+
+/** Per-request bounds for a bulk run; the merge pass is the real safety net. */
+const REQUEST = { timeoutMs: 12_000, retries: 1 } as const;
+const RESOLVE = { timeoutMs: 10_000, retries: 1 } as const;
 
 export type FetchSymbolsResult = {
   data: Record<string, SnapshotSymbol>;
@@ -71,7 +80,16 @@ export async function fetchSymbols(
 ): Promise<FetchSymbolsResult> {
   const concurrency = options.concurrency ?? 8;
   const started = Date.now();
+  const deadlineAt = options.deadlineAt ?? Infinity;
+  const cooldown = options.cooldown;
+  let holdMs = 3_000;
   let done = 0;
+
+  /** Every network call passes the shared gate before going out. */
+  const call = async <T>(task: () => Promise<T>): Promise<T> => {
+    await cooldown?.wait();
+    return task();
+  };
 
   const results = await mapPool(symbols, concurrency, async (ticker) => {
     const report: SymbolReport = {
@@ -83,8 +101,18 @@ export async function fetchSymbols(
       scripcode: options.scripcodes[ticker]?.scripcode ?? null,
     };
 
+    // Out of time: record it instead of starting a request that will be cut.
+    if (Date.now() >= deadlineAt) {
+      report.error = 'skipped: refresh time budget exhausted';
+      done += 1;
+      options.onProgress?.(done, symbols.length, ticker);
+      return { report, bars: [] as Bar[] };
+    }
+
     const attempt = async (resolved: ResolvedSymbol) => {
-      const bars = await fetchDaily(resolved, options.fromDate, options.toDate);
+      const bars = await call(() =>
+        fetchDaily(resolved, options.fromDate, options.toDate, REQUEST),
+      );
       if (!bars.length) throw new Error('empty series');
       return bars;
     };
@@ -94,7 +122,9 @@ export async function fetchSymbols(
       if (options.scripcodes[ticker]) {
         resolved = fromEntry(ticker, options.scripcodes[ticker]);
       } else {
-        resolved = await resolveSymbol(ticker, { type: 'Equity' });
+        resolved = await call(() =>
+          resolveSymbol(ticker, { type: 'Equity', ...RESOLVE }),
+        );
         options.scripcodes[ticker] = {
           symbol: resolved.symbol,
           scripcode: resolved.scripcode,
@@ -110,8 +140,13 @@ export async function fetchSymbols(
       try {
         bars = await attempt(resolved);
       } catch (firstError) {
+        // Throttling is not a bad scripcode: re-resolving would only add two
+        // more calls to an endpoint that is already refusing them.
+        if (isRateLimit(firstError)) throw firstError;
         // A cached scripcode can go stale after a symbol change; re-resolve.
-        const fresh = await resolveSymbol(ticker, { type: 'Equity' });
+        const fresh = await call(() =>
+          resolveSymbol(ticker, { type: 'Equity', ...RESOLVE }),
+        );
         options.scripcodes[ticker] = {
           symbol: fresh.symbol,
           scripcode: fresh.scripcode,
@@ -135,6 +170,10 @@ export async function fetchSymbols(
       return { report, bars };
     } catch (error) {
       report.error = error instanceof Error ? error.message : String(error);
+      if (isRateLimit(error)) {
+        cooldown?.hold(holdMs);
+        holdMs = Math.min(holdMs * 2, 15_000);
+      }
       return { report, bars: [] as Bar[] };
     } finally {
       done += 1;

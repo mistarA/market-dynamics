@@ -6,6 +6,8 @@ dist/
 *.log
 .DS_Store
 public/data/snapshot.json
+public/data/core.json
+public/data/bars.json
 data/cache/
 .vercel
 .env*

@@ -1,0 +1,139 @@
+import { versionFor } from '../buildSnapshot.js';
+import { analyse, applyRelativeStrength, tuplesToBars } from '../rank.js';
+import { istMarketState } from '../date.js';
+import type { AnalysisContext, Row, Snapshot, SnapshotSymbol } from '../types.js';
+import { readBhavcopyDay, sessionLabels, type BhavcopyDay } from './bhavcopy.js';
+
+/**
+ * Append sessions the charting API failed to return.
+ *
+ * NSE's historical endpoint is currently answering `{"status":true,"data":[]}`
+ * for every symbol, which leaves the published snapshot behind. The daily
+ * bhavcopy archive still works and carries OHLCV for the whole exchange, so a
+ * refresh can move forward one session at a time without rebuilding history.
+ *
+ * Batches are capped and processed oldest-first, so a long outage converges
+ * over several runs: each publish advances `asOf`, and the next run continues
+ * from there. Nothing is ever fetched twice.
+ */
+
+/** Sessions appended per run; keeps a refresh inside the function limit. */
+const MAX_SESSIONS = 12;
+/** Bars older than this are dropped, matching the 3-year build window. */
+const HISTORY_DAYS = 3 * 365;
+const DAY_MS = 86_400_000;
+
+export type AppendResult = {
+  snapshot: Snapshot;
+  /** Sessions appended, oldest first. */
+  sessions: string[];
+  /** Symbols whose last bar is the newest appended session. */
+  covered: number;
+  total: number;
+};
+
+function nextDay(iso: string): string {
+  return new Date(Date.parse(`${iso}T00:00:00Z`) + DAY_MS)
+    .toISOString()
+    .slice(0, 10);
+}
+
+/**
+ * Returns null when there is nothing newer to add: the snapshot is current, or
+ * the archive has no usable session after `asOf`.
+ */
+export async function appendFromBhavcopy(
+  previous: Snapshot,
+  options: { today?: string; maxSessions?: number } = {},
+): Promise<AppendResult | null> {
+  if (!previous?.asOf) return null;
+
+  const today = options.today ?? istMarketState().today;
+  if (today <= previous.asOf) return null;
+
+  const maxSessions = options.maxSessions ?? MAX_SESSIONS;
+  const labels = sessionLabels(nextDay(previous.asOf), today);
+
+  // Oldest first: a capped batch must stay contiguous, otherwise the snapshot
+  // would jump forward and leave a hole in the middle.
+  const byDate = new Map<string, BhavcopyDay>();
+  for (const label of labels) {
+    if (byDate.size >= maxSessions) break;
+    const day = await readBhavcopyDay(label).catch(() => null);
+    if (!day) {
+      // Weekends have no bhavcopy: skip them instead of stopping.
+      const dd = label.slice(0, 2);
+      const mm = label.slice(2, 4);
+      const yyyy = label.slice(4, 8);
+      const dow = new Date(`${yyyy}-${mm}-${dd}T00:00:00Z`).getUTCDay();
+      if (dow === 0 || dow === 6) continue;
+      break; // weekday with no data: not published yet
+    }
+    if (day.date <= previous.asOf) continue; // holiday or duplicate session
+    byDate.set(day.date, day);
+  }
+  if (byDate.size === 0) return null;
+
+  const sessions = [...byDate.keys()].sort();
+  const newest = sessions[sessions.length - 1];
+  const cutoff = new Date(Date.parse(`${newest}T00:00:00Z`) - HISTORY_DAYS * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
+
+  const symbols: Record<string, SnapshotSymbol> = {};
+  let covered = 0;
+
+  for (const [ticker, meta] of Object.entries(previous.symbols)) {
+    const bars = meta.bars.filter((bar) => bar[0] >= cutoff);
+    for (const session of sessions) {
+      const bar = byDate.get(session)?.bars.get(ticker);
+      if (!bar) continue;
+      const last = bars[bars.length - 1];
+      if (last && last[0] >= session) continue;
+      bars.push(bar);
+    }
+    symbols[ticker] = { ...meta, bars };
+    const last = bars[bars.length - 1];
+    if (last && last[0] === newest) covered += 1;
+  }
+
+  const total = Object.keys(symbols).length;
+  if (covered === 0) return null;
+
+  const primarySymbols = previous.indices[0]?.symbols ?? Object.keys(symbols);
+  const barsFor = (symbol: string) =>
+    tuplesToBars(symbols[symbol]?.bars ?? []);
+  const defaultRows: Row[] = [];
+  const analysisContext: AnalysisContext = {
+    provisional: false,
+    today: newest,
+    asOf: newest,
+  };
+  for (const symbol of primarySymbols) {
+    const meta = symbols[symbol];
+    if (!meta) continue;
+    try {
+      defaultRows.push(
+        analyse(symbol, meta, 'day', 1, 'fractal', analysisContext).row,
+      );
+    } catch {
+      // A single bad symbol must not block the snapshot.
+    }
+  }
+  applyRelativeStrength(defaultRows, barsFor);
+
+  const generatedAt = new Date().toISOString();
+  const snapshot: Snapshot = {
+    ...previous,
+    version: versionFor(newest, generatedAt),
+    asOf: newest,
+    generatedAt,
+    source: 'bhavcopy',
+    symbols,
+    rows: defaultRows,
+    coverage: total > 0 ? covered / total : 0,
+    carried: total - covered,
+  };
+
+  return { snapshot, sessions, covered, total };
+}

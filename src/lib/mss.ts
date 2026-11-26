@@ -1,4 +1,4 @@
-import { findPivots } from './pivots';
+import { findPivots } from './pivots.js';
 import type {
   Bar,
   Confirmation,

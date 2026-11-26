@@ -34,7 +34,11 @@ export function Dropdown({
       }
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key === 'Escape') {
+        // Dismiss just the popover; don't also close the page behind it.
+        event.stopPropagation();
+        setOpen(false);
+      }
     };
     document.addEventListener('pointerdown', onPointer);
     document.addEventListener('keydown', onKey);

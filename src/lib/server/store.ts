@@ -10,7 +10,7 @@ import { head, put } from '@vercel/blob';
  */
 export type JsonStore = {
   read<T>(path: string): Promise<T | null>;
-  write(path: string, value: unknown): Promise<void>;
+  write(path: string, value: unknown, options?: { cacheControlMaxAge?: number }): Promise<void>;
   /** Public URL when the store is CDN-backed; null for local files. */
   url(path: string): Promise<string | null>;
 };
@@ -25,7 +25,7 @@ export function createFileStore(root = process.cwd()): JsonStore {
         return null;
       }
     },
-    async write(path: string, value: unknown): Promise<void> {
+    async write(path: string, value: unknown, options?: { cacheControlMaxAge?: number }): Promise<void> {
       const full = resolve(root, path);
       await mkdir(dirname(full), { recursive: true });
       await writeFile(full, `${JSON.stringify(value)}\n`, 'utf8');
@@ -42,20 +42,26 @@ export function createBlobStore(token?: string): JsonStore {
     async read<T>(path: string): Promise<T | null> {
       try {
         const blob = await head(path, options);
-        const response = await fetch(blob.url, { cache: 'no-store' });
+        const url = new URL(blob.url);
+        url.searchParams.set('t', String(Date.now()));
+        const response = await fetch(url.toString(), { cache: 'no-store' });
         if (!response.ok) return null;
         return (await response.json()) as T;
       } catch {
         return null;
       }
     },
-    async write(path: string, value: unknown): Promise<void> {
+    async write(
+      path: string,
+      value: unknown,
+      writeOptions?: { cacheControlMaxAge?: number },
+    ): Promise<void> {
       await put(path, JSON.stringify(value), {
         ...options,
         access: 'public',
         contentType: 'application/json',
         addRandomSuffix: false,
-        cacheControlMaxAge: 0,
+        cacheControlMaxAge: writeOptions?.cacheControlMaxAge ?? 0,
       });
     },
     async url(path: string): Promise<string | null> {

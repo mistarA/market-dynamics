@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 
-import { analyse, tuplesToBars } from '../lib/rank';
+import { analyse, applyRelativeStrength, tuplesToBars } from '../lib/rank';
 import {
   buildScope,
   coreUniverse,
@@ -68,6 +68,19 @@ function handleInit(next: Snapshot) {
   extraMeta.clear();
   dailyCache.clear();
   rowCache.clear();
+  // Precomputed default rows (day / 1 / fractal, EOD) need no bars.
+  if (next.rows?.length && next.indices?.length) {
+    const indexSlug = next.indices[0].key;
+    const key = [
+      next.version,
+      indexSlug,
+      'day',
+      '1',
+      'fractal',
+      'f',
+    ].join('|');
+    rowCache.set(key, { rows: next.rows, computeMs: 0 });
+  }
   reply({
     type: 'ready',
     version: next.version,
@@ -76,12 +89,24 @@ function handleInit(next: Snapshot) {
   });
 }
 
+function handleAttachBars(requestId: number, bundle: { symbols?: Record<string, SnapshotSymbol> }) {
+  if (!snapshot) throw new Error('Worker has no snapshot');
+  snapshot.symbols = { ...snapshot.symbols, ...(bundle.symbols ?? {}) };
+  dailyCache.clear();
+  reply({ type: 'attached', requestId, key: '__bars__', symbols: Object.keys(bundle.symbols ?? {}).length, fetched: 0 });
+}
+
 function handleAttach(requestId: number, dataset: IndexDataset) {
   if (!snapshot) throw new Error('Worker has no snapshot');
   datasets.set(dataset.index.key, dataset);
   rebuildExtraMeta();
   dailyCache.clear();
-  rowCache.clear();
+  // Precomputed rows (if any) make the default view instant. Keep other
+  // indices' cached rows intact.
+  if (dataset.rows?.length) {
+    const key = [snapshot.version, dataset.index.key, 'day', '1', 'fractal', 'f'].join('|');
+    rowCache.set(key, { rows: dataset.rows, computeMs: 0 });
+  }
   reply({
     type: 'attached',
     requestId,
@@ -140,6 +165,10 @@ function handleCompute(
     );
     rows.push(row);
   }
+
+  // Relative strength needs every row in the index at once, so it is a second
+  // pass rather than part of analyse().
+  applyRelativeStrength(rows, barsFor);
 
   const computeMs = performance.now() - started;
   rowCache.set(key, { rows, computeMs });
@@ -255,6 +284,10 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
     }
     if (message.type === 'attach') {
       handleAttach(message.requestId, message.dataset);
+      return;
+    }
+    if (message.type === 'attachBars') {
+      handleAttachBars(message.requestId, message.bars);
       return;
     }
     if (message.type === 'compute') {

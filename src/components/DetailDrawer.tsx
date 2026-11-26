@@ -10,16 +10,29 @@ import {
   type Time,
 } from 'lightweight-charts';
 import { runSetup } from '../lib/backtest';
+import { fetchSymbolDeals } from '../lib/api';
 import { useBackClose } from '../lib/backPress';
-import { formatDate, TIMEFRAME_LABEL } from '../lib/date';
-import { cleanIndustry, formatPct, formatPrice } from '../lib/format';
+import {
+  formatDate,
+  formatDateShort,
+  TIMEFRAME_LABEL,
+} from '../lib/date';
+import {
+  cleanIndustry,
+  formatPct,
+  formatPrice,
+  formatShares,
+  formatValue,
+} from '../lib/format';
 import { computeStructure } from '../lib/mss';
 import { findPivots } from '../lib/pivots';
+import { STAGE_NAMES, stageAge } from '../lib/stage';
 import { ATR_PERIOD, EXTERNAL_ATR_MULTIPLE, findZigzagPivots } from '../lib/swings';
 import type {
   AnalysisContext,
   BacktestTrade,
   Confirmation,
+  Deal,
   Detail,
   Direction,
   Row,
@@ -155,6 +168,8 @@ export function DetailDrawer({
   /** Local detail, re-fetched when timeframe/method/confirmation change. */
   const [localDetail, setLocalDetail] = useState<Detail | null>(detail);
   const [detailLoading, setDetailLoading] = useState(false);
+  /** Recent bulk/block disclosures for the selected symbol. */
+  const [symbolDeals, setSymbolDeals] = useState<Deal[] | null>(null);
   const activeDetail: Detail | null = localDetail ?? detail;
   const chartTimeframe: Timeframe = timeframeOverride ?? activeDetail?.timeframe ?? 'day';
 
@@ -319,6 +334,26 @@ export function DetailDrawer({
     setTimeframeOverride(null);
   }, [detail?.symbol]);
 
+  // Recent bulk/block disclosures for this symbol, shown only when present.
+  useEffect(() => {
+    const target = row?.symbol;
+    if (!target) {
+      setSymbolDeals(null);
+      return;
+    }
+    let cancelled = false;
+    void fetchSymbolDeals(target)
+      .then((deals) => {
+        if (!cancelled) setSymbolDeals(deals);
+      })
+      .catch(() => {
+        if (!cancelled) setSymbolDeals([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [row?.symbol]);
+
   // A chart button opens straight into full screen; any other row opens the drawer.
   useEffect(() => {
     setChartFull(startFull);
@@ -336,6 +371,9 @@ export function DetailDrawer({
     const crosshair = light ? 'rgba(29,122,108,0.45)' : 'rgba(63,184,162,0.45)';
     const upColor = light ? '#1d7a6c' : '#3fb8a2';
     const downColor = light ? '#c0482d' : '#e0694a';
+    // The pivot marker and its level line use the warm accent, so they stand
+    // apart from the green/red candles.
+    const pivotAccent = light ? '#b98a2c' : '#d9a53f';
 
     const chart = createChart(container, {
       autoSize: true,
@@ -398,20 +436,20 @@ export function DetailDrawer({
       });
     }
 
-    // Only the swing that backs the stop of the latest flip is marked: a low
-    // for bullish structure, a high for bearish structure.
+    // The swing that anchors the latest flip: a low for bullish structure, a
+    // high for bearish structure. A plain circle points at the pivot, with no
+    // trading label attached.
     const lastEvent = chartStructure?.lastEvent ?? null;
-    const slLevel = lastEvent?.stopLevel ?? null;
-    const slDate = lastEvent?.stopDate ?? null;
-    const slBullish = lastEvent?.direction === 'bullish';
-    const slColor = slBullish ? upColor : downColor;
-    if (!focused && slLevel !== null && slDate) {
+    const pivotLevel = lastEvent?.stopLevel ?? null;
+    const pivotDate = lastEvent?.stopDate ?? null;
+    const pivotBullish = lastEvent?.direction === 'bullish';
+    const pivotColor = pivotAccent;
+    if (!focused && pivotLevel !== null && pivotDate) {
       markers.push({
-        time: slDate as Time,
-        position: slBullish ? 'belowBar' : 'aboveBar',
-        color: slColor,
+        time: pivotDate as Time,
+        position: pivotBullish ? 'belowBar' : 'aboveBar',
+        color: pivotColor,
         shape: 'circle',
-        text: 'SL',
         size: 1,
       });
     }
@@ -511,14 +549,13 @@ export function DetailDrawer({
         axisLabelVisible: true,
         title: '2R target',
       });
-    } else if (slLevel !== null) {
+    } else if (pivotLevel !== null) {
       series.createPriceLine({
-        price: slLevel,
-        color: slColor,
+        price: pivotLevel,
+        color: pivotColor,
         lineWidth: 1,
         lineStyle: LineStyle.Dashed,
         axisLabelVisible: true,
-        title: 'SL',
       });
     }
 
@@ -582,6 +619,18 @@ export function DetailDrawer({
           <div>
             <div className="drawer__eyebrow">
               {cleanIndustry(row.industry) ?? 'NSE equity'}
+              {row.stage && (
+                <>
+                  <span className="dot" />
+                  <span className="drawer__stage">
+                    <b className={`stage--${row.stage.current}`}>
+                      Stage {row.stage.current}
+                    </b>{' '}
+                    · {STAGE_NAMES[row.stage.current].toLowerCase()} ·{' '}
+                    {stageAge(row.stage.sessions)}
+                  </span>
+                </>
+              )}
               <span className="dot" />
               {activeDetail ? TIMEFRAME_LABEL[activeDetail.timeframe] : ''}
               {activeDetail ? ` · ${chartConfirmation}-bar confirmation` : ''}
@@ -729,7 +778,7 @@ export function DetailDrawer({
                   <>
                     <i className={`legend-dot legend-dot--${chartMethod}`} />
                     {SETUP_LABEL[chartMethod]}
-                    <span>MSS flips · SL swing</span>
+                    <span>MSS flips · swing point</span>
                   </>
                 )}
               </span>
@@ -1039,12 +1088,54 @@ export function DetailDrawer({
                 )}
               </section>
 
+              {symbolDeals && symbolDeals.length > 0 && (
+                <section className="deals-mini" aria-label="Bulk and block deals">
+                  <div className="deals-mini__head">
+                    <h3>Bulk / block deals</h3>
+                    <a
+                      className="deals-mini__all"
+                      href={`#/deals/${encodeURIComponent(row.symbol)}`}
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      View all →
+                    </a>
+                  </div>
+                  <ul className="deals-mini__list">
+                    {symbolDeals.slice(0, 6).map((deal) => (
+                      <li key={deal.id} className="deals-mini__row">
+                        <span className="deals-mini__date">
+                          {formatDateShort(deal.date)}
+                        </span>
+                        <span
+                          className={`pill ${
+                            deal.side === 'BUY' ? 'pill--bullish' : 'pill--bearish'
+                          }`}
+                        >
+                          {deal.side === 'BUY' ? 'Buy' : 'Sell'}
+                        </span>
+                        <span className="num">{formatShares(deal.qty)}</span>
+                        <span className="num">{formatPrice(deal.price)}</span>
+                        <span className="num">{formatValue(deal.value)}</span>
+                        <span className="deals-mini__client">
+                          {deal.client ?? '—'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {symbolDeals.length > 6 && (
+                    <p className="deals-mini__more">
+                      +{symbolDeals.length - 6} more in the last 90 days
+                    </p>
+                  )}
+                </section>
+              )}
+
               <p className="drawer__note">
                 Detection uses the full 3-year series; the chart starts at a
                 6-month view.{' '}
                 {focused
                   ? `Inspecting one ${SETUP_LABEL[activeMethod]} trade on daily bars. The MSS arrows are this setup’s own flips (1-bar confirmation), so the entry should sit on the bar right after its arrow.`
-                  : `Arrows are ${SETUP_LABEL[chartMethod]} MSS flips (${chartConfirmation}-bar confirmation). The SL marker is the swing ${chartStructure?.lastEvent?.direction === 'bearish' ? 'high' : 'low'} that backs the latest stop.`}
+                  : `Arrows are ${SETUP_LABEL[chartMethod]} MSS flips (${chartConfirmation}-bar confirmation). The circled point is the last confirmed swing low after a bullish flip (or swing high after a bearish flip) — the pivot the shift is measured against.`}
                 {activeDetail?.provisional &&
                   ' Today’s bar is still forming and is excluded from confirmation.'}
               </p>

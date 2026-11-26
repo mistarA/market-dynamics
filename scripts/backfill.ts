@@ -1,7 +1,11 @@
 import { buildSnapshot } from '../src/lib/buildSnapshot';
 import { runtime } from '../src/lib/server/runtime';
 import type { CatalogueCache } from '../src/lib/server/catalogue';
-import { readScripcodes, writeScripcodes } from '../src/lib/server/state';
+import {
+  readCoreSnapshot,
+  readScripcodes,
+  writeScripcodes,
+} from '../src/lib/server/state';
 
 type Args = {
   years: number;
@@ -34,11 +38,13 @@ async function main() {
   const started = Date.now();
   const rt = runtime();
   const scripcodes = await readScripcodes(rt);
+  const previous = await readCoreSnapshot(rt);
 
   const { snapshot, report } = await buildSnapshot({
     years: args.years,
     concurrency: args.concurrency,
     scripcodes,
+    previous,
     onProgress: (done, total, symbol) => {
       if (args.quiet) return;
       if (done % 10 === 0 || done === total) {
@@ -65,10 +71,20 @@ async function main() {
     `  primary      ${snapshot.indices.map((index) => index.name).join(', ')}`,
   );
   console.log(`  membership   ${JSON.stringify(report.indexCounts)}`);
-  console.log(`  symbols      ${report.ok}/${report.total} with data`);
+  console.log(`  symbols      ${report.ok}/${report.total} fresh`);
+  if (report.carried > 0) {
+    console.log(
+      `  carried      ${report.carried} from the previous snapshot` +
+        (report.retried > 0 ? ` (${report.recovered}/${report.retried} recovered on retry)` : ''),
+    );
+  }
   console.log(`  stale        ${report.stale} (last bar older than ${report.asOf})`);
   console.log(`  short        ${report.short} (< 300 bars)`);
-  console.log(`  coverage     ${(report.coverage * 100).toFixed(1)}%`);
+  console.log(
+    `  coverage     ${(report.coverage * 100).toFixed(1)}% fresh · ${(
+      report.covered * 100
+    ).toFixed(1)}% published`,
+  );
   console.log(
     `  timings      catalogue ${report.timings.catalogueMs}ms · fetch ${(
       report.timings.fetchMs / 1000

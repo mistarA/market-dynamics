@@ -2,7 +2,15 @@ import { useEffect, useState } from 'react';
 import { cleanIndustry, formatPrice } from '../lib/format';
 import { formatDateShort } from '../lib/date';
 import type { SortKey } from '../lib/rank';
-import type { DeliveryInfo, EpsInfo, Row, ResultInfo } from '../lib/types';
+import { STAGE_HINT, STAGE_NAMES, stageAge, stageRead } from '../lib/stage';
+import type {
+  DeliveryInfo,
+  Direction,
+  EpsInfo,
+  Row,
+  ResultInfo,
+  StageInfo,
+} from '../lib/types';
 import { IndicatorDialog } from './IndicatorDialog';
 import { DeliveryMarker } from './DeliveryMarker';
 import { Sparkline } from './Sparkline';
@@ -26,6 +34,8 @@ type Props = {
   eps: Record<string, EpsInfo>;
   /** Seven-day delivery split per symbol. */
   delivery: Record<string, DeliveryInfo>;
+  /** Symbol to flash-highlight (used by the search "jump to row" flow). */
+  flashSymbol?: string | null;
 };
 
 function sortIndicator(
@@ -62,6 +72,58 @@ function sinceClass(row: Row): string {
       : row.sincePct < 0;
   if (aligned) return 'right';
   return row.sincePct > 0 ? 'up' : 'down';
+}
+
+/** A quarter-on-quarter percentile move smaller than this is just noise. */
+const RS_TREND_MIN = 5;
+
+/** RS bands: strong top fifth, weak bottom fifth, everything else neutral. */
+function rsClass(rating: number | null): string {
+  if (rating === null) return 'rs--none';
+  if (rating >= 80) return 'rs--strong';
+  if (rating <= 20) return 'rs--weak';
+  return 'rs--mid';
+}
+
+function signed(value: number, digits = 1): string {
+  return `${value > 0 ? '+' : ''}${value.toFixed(digits)}`;
+}
+
+/** One sentence behind the number: the score, the index average, the gap. */
+function stageTitle(stage: StageInfo, direction: Direction | null): string {
+  return `Stage ${stage.current} · ${STAGE_NAMES[stage.current]}, ${stageAge(
+    stage.sessions,
+  )}. ${stageRead(stage.current, direction)}`;
+}
+
+function rsTitle(row: Row): string {
+  if (row.rsRating === null || row.rsScore === null) {
+    return 'Relative strength needs a full year of daily bars';
+  }
+  const excess = row.rsExcess ?? 0;
+  const average = row.rsScore - excess;
+  const parts = [
+    `RS ${row.rsRating} of 99 against this index`,
+    `12-month weighted return ${signed(row.rsScore)}% vs ${signed(average)}% index average (${signed(excess)} pp)`,
+  ];
+  if (row.rsTrend !== null && Math.abs(row.rsTrend) >= RS_TREND_MIN) {
+    parts.push(
+      `${row.rsTrend > 0 ? 'up' : 'down'} ${Math.abs(row.rsTrend)} points over the last quarter (was ${
+        row.rsRating - row.rsTrend
+      })`,
+    );
+  }
+  return parts.join(' — ');
+}
+
+/** The trend caret only appears when the rank actually moved last quarter. */
+function rsTrend(row: Row): { direction: 'up' | 'down'; label: string } | null {
+  if (row.rsTrend === null || Math.abs(row.rsTrend) < RS_TREND_MIN) return null;
+  const up = row.rsTrend > 0;
+  return {
+    direction: up ? 'up' : 'down',
+    label: up ? '▲' : '▼',
+  };
 }
 
 /** Opens the symbol's dedicated research page. Plain hash link, so it shares. */
@@ -120,7 +182,7 @@ function ResearchLink({
   );
 }
 
-function useNarrow(): boolean {
+export function useNarrow(): boolean {
   const [narrow, setNarrow] = useState(
     () => typeof window !== 'undefined' && window.matchMedia(NARROW).matches,
   );
@@ -149,8 +211,26 @@ export function Table({
   results,
   eps,
   delivery,
+  flashSymbol = null,
 }: Props) {
   const narrow = useNarrow();
+  // Hover card for the RS gauge; fixed-positioned so the table's scroll box
+  // cannot clip it. Holds the row plus where to anchor the card.
+  const [rsTip, setRsTip] = useState<{
+    row: Row;
+    left: number;
+    top: number;
+  } | null>(null);
+  const [stageTip, setStageTip] = useState<{
+    row: Row;
+    left: number;
+    top: number;
+  } | null>(null);
+  // A fixed card would float away from its row on scroll or a re-sort.
+  useEffect(() => {
+    setRsTip(null);
+    setStageTip(null);
+  }, [rows, sort.key, sort.dir]);
   if (narrow) {
     return (
       <MobileRows
@@ -161,11 +241,19 @@ export function Table({
         results={results}
         eps={eps}
         delivery={delivery}
+        flashSymbol={flashSymbol}
       />
     );
   }
   return (
-    <div className="table-wrap">
+    <>
+    <div
+      className="table-wrap"
+      onScroll={() => {
+        if (rsTip) setRsTip(null);
+        if (stageTip) setStageTip(null);
+      }}
+    >
       <table className="grid">
         <thead>
           <tr>
@@ -178,22 +266,36 @@ export function Table({
               Stock{sortIndicator(sort, 'symbol')}
             </th>
             <th className="col-shift">Structure shift</th>
-            <th className="col-level num">Broken level</th>
-            <th className="col-shiftclose num">Close @ shift</th>
             <th
               className="col-ltp num sortable"
               onClick={() => onSort('close')}
               aria-sort={sort.key === 'close' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+              title="Last traded price, with today's change underneath. Click to sort by price."
             >
               LTP{sortIndicator(sort, 'close')}
             </th>
-            <th className="col-change num">Day %</th>
             <th
               className="col-since num sortable"
               onClick={() => onSort('since')}
               aria-sort={sort.key === 'since' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
             >
               Since shift{sortIndicator(sort, 'since')}
+            </th>
+            <th
+              className="col-stage sortable"
+              onClick={() => onSort('stage')}
+              aria-sort={sort.key === 'stage' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+              title="Weinstein stage around the 150-day average: 1 base, 2 advance, 3 distribution, 4 decline"
+            >
+              Stage{sortIndicator(sort, 'stage')}
+            </th>
+            <th
+              className="col-rs num sortable"
+              onClick={() => onSort('rs')}
+              aria-sort={sort.key === 'rs' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+              title="Relative strength: the 12-month weighted return, ranked 1–99 against the stocks in this index"
+            >
+              RS{sortIndicator(sort, 'rs')}
             </th>
             <th className="col-structure">Active swing</th>
             <th
@@ -203,18 +305,18 @@ export function Table({
               Indicators
             </th>
             <th
-              className="col-delivery"
-              title="Last seven sessions: delivered to demat vs squared off intraday"
+              className="col-flow"
+              title="Last seven sessions: delivered to demat vs squared off intraday, and traded volume for the selected timeframe"
             >
-              Delivery
-            </th>
-            <th
-              className="col-volume"
-              title="Traded volume for the selected timeframe"
-            >
-              Volume
+              Del / Vol
             </th>
             <th className="col-spark">6M</th>
+            <th
+              className="col-break num"
+              title="The swing level that broke, and the close on the bar that broke it. A close beyond the level is what confirms the shift."
+            >
+              Break
+            </th>
             <th className="col-research" aria-label="Research" />
           </tr>
         </thead>
@@ -223,12 +325,15 @@ export function Table({
             const isSelected = selected === row.symbol;
             const insufficient = row.status === 'insufficient';
             const industry = cleanIndustry(row.industry);
+            const trend = rsTrend(row);
             return (
               <tr
                 key={row.symbol}
+                data-symbol={row.symbol}
                 className={[
                   isSelected ? 'is-selected' : '',
                   insufficient ? 'is-insufficient' : '',
+                  flashSymbol === row.symbol ? 'is-flash' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
@@ -265,41 +370,135 @@ export function Table({
                       <span className={`pill pill--${row.direction}`}>
                         {row.direction === 'bullish' ? 'Bullish' : 'Bearish'}
                       </span>
-                      <span className={ageClass(row.barsSince)}>
-                        {row.barsSince === 0
-                          ? 'This bar'
-                          : row.barsSince === 1
-                            ? '1 bar ago'
-                            : `${row.barsSince} bars ago`}
-                      </span>
-                      <span className="shift__date">
-                        {formatDateShort(row.eventDate)}
+                      <span className="shift__meta">
+                        <span className={ageClass(row.barsSince)}>
+                          {row.barsSince === 0
+                            ? 'This bar'
+                            : row.barsSince === 1
+                              ? '1 bar ago'
+                              : `${row.barsSince} bars ago`}
+                        </span>
+                        <span className="shift__date">
+                          {formatDateShort(row.eventDate)}
+                        </span>
                       </span>
                     </div>
                   ) : (
                     <span className="badge badge--muted">No shift</span>
                   )}
                 </td>
-                <td className="col-level num">
-                  {row.level !== null ? formatPrice(row.level) : '—'}
-                </td>
-                <td className="col-shiftclose num">
-                  {row.eventClose !== null ? formatPrice(row.eventClose) : '—'}
-                </td>
                 <td className="col-ltp num">
                   <div className="ltp">
-                    <span>{formatPrice(row.close)}</span>
+                    <span className="ltp__price">{formatPrice(row.close)}</span>
+                    <span
+                      className={`ltp__chg ${
+                        row.changePct === null
+                          ? 'flat'
+                          : row.changePct > 0
+                            ? 'up'
+                            : row.changePct < 0
+                              ? 'down'
+                              : 'flat'
+                      }`}
+                    >
+                      {row.changePct === null
+                        ? '—'
+                        : `${row.changePct > 0 ? '+' : ''}${row.changePct.toFixed(2)}%`}
+                    </span>
                   </div>
-                </td>
-                <td className={`col-change num ${row.changePct === null ? 'flat' : row.changePct > 0 ? 'up' : row.changePct < 0 ? 'down' : 'flat'}`}>
-                  {row.changePct === null
-                    ? '—'
-                    : `${row.changePct > 0 ? '+' : ''}${row.changePct.toFixed(2)}%`}
                 </td>
                 <td className={`col-since num ${sinceClass(row)}`}>
                   {row.sincePct === null
                     ? '—'
                     : `${row.sincePct > 0 ? '+' : ''}${row.sincePct.toFixed(2)}%`}
+                </td>
+                <td className="col-stage">
+                  {row.stage === null ? (
+                    <span className="muted">—</span>
+                  ) : (
+                    <span
+                      className={`stage stage--${row.stage.current}`}
+                      role="img"
+                      aria-label={stageTitle(row.stage, row.direction)}
+                      onMouseEnter={(event) => {
+                        const rect = event.currentTarget.getBoundingClientRect();
+                        const width = 268;
+                        const height = 262;
+                        const gap = 14;
+                        let left = rect.left - width - gap;
+                        if (left < 12) {
+                          left = Math.min(
+                            rect.right + gap,
+                            window.innerWidth - width - 12,
+                          );
+                        }
+                        const top = Math.max(
+                          12,
+                          Math.min(
+                            rect.top + rect.height / 2 - height / 2,
+                            window.innerHeight - height - 12,
+                          ),
+                        );
+                        setStageTip({ row, left, top });
+                      }}
+                      onMouseLeave={() => setStageTip(null)}
+                    >
+                      <b className="stage__now">S{row.stage.current}</b>
+                      <span className="stage__name">
+                        {STAGE_NAMES[row.stage.current]}
+                      </span>
+                    </span>
+                  )}
+                </td>
+                <td className="col-rs num">
+                  {row.rsRating === null ? (
+                    <span className="muted">—</span>
+                  ) : (
+                    <span
+                      className={`rs ${rsClass(row.rsRating)}`}
+                      role="img"
+                      aria-label={rsTitle(row)}
+                      onMouseEnter={(event) => {
+                        // Sit beside the gauge, not over the rows below it,
+                        // so the neighbouring ratings stay readable.
+                        const rect = event.currentTarget.getBoundingClientRect();
+                        const width = 252;
+                        const height = 212;
+                        const gap = 14;
+                        let left = rect.left - width - gap;
+                        if (left < 12) {
+                          left = Math.min(
+                            rect.right + gap,
+                            window.innerWidth - width - 12,
+                          );
+                        }
+                        const top = Math.max(
+                          12,
+                          Math.min(
+                            rect.top + rect.height / 2 - height / 2,
+                            window.innerHeight - height - 12,
+                          ),
+                        );
+                        setRsTip({ row, left, top });
+                      }}
+                      onMouseLeave={() => setRsTip(null)}
+                    >
+                      <span className="rs__value">
+                        {row.rsRating}
+                        {trend && (
+                          <span
+                            className={`rs__trend rs__trend--${trend.direction}`}
+                            aria-hidden="true"
+                          >
+                            {trend.label}
+                          </span>
+                        )}
+                      </span>
+                      <span className="rs__bar">
+                        <span style={{ width: `${row.rsRating}%` }} />
+                      </span>
+                    </span>
+                  )}
                 </td>
                 <td className="col-structure">
                   {row.activeHigh === null && row.activeLow === null ? (
@@ -329,20 +528,38 @@ export function Table({
                     includeParticipation={false}
                   />
                 </td>
-                <td className="col-delivery">
-                  <DeliveryMarker info={delivery[row.symbol]} />
-                </td>
-                <td className="col-volume">
-                  <VolumeTrend
-                    values={row.volumeSpark}
-                    timeframe={row.timeframe}
-                  />
+                <td className="col-flow">
+                  <div className="flow">
+                    <div className="flow__row">
+                      <span className="flow__label">DEL</span>
+                      <DeliveryMarker info={delivery[row.symbol]} />
+                    </div>
+                    <div className="flow__row">
+                      <span className="flow__label">Vol</span>
+                      <VolumeTrend
+                        values={row.volumeSpark}
+                        timeframe={row.timeframe}
+                      />
+                    </div>
+                  </div>
                 </td>
                 <td className="col-spark">
                   <Sparkline values={row.spark} direction={row.direction} />
                 </td>
+                <td className="col-break num">
+                  <div className="break">
+                    <span className="break__row">
+                      <span className="break__label">Level</span>
+                      {row.level !== null ? formatPrice(row.level) : '—'}
+                    </span>
+                    <span className="break__row">
+                      <span className="break__label">Close</span>
+                      {row.eventClose !== null ? formatPrice(row.eventClose) : '—'}
+                    </span>
+                  </div>
+                </td>
                 <td className="col-research">
-                  <ResearchLink symbol={row.symbol} className="row-link" />
+                  <ResearchLink symbol={row.symbol} className="row-link" book />
                 </td>
               </tr>
             );
@@ -350,6 +567,105 @@ export function Table({
         </tbody>
       </table>
     </div>
+    {rsTip && (
+      <div
+        className="rs-tip"
+        style={{ left: rsTip.left, top: rsTip.top }}
+        role="tooltip"
+      >
+        <div className="rs-tip__head">
+          <span>Relative strength</span>
+          <span className={`rs-tip__score ${rsClass(rsTip.row.rsRating)}`}>
+            {rsTip.row.rsRating}
+            <small>/99</small>
+          </span>
+        </div>
+        <div className="rs-tip__rows">
+          <div>
+            <span>12-month weighted</span>
+            <b>{signed(rsTip.row.rsScore ?? 0)}%</b>
+          </div>
+          <div>
+            <span>Index average</span>
+            <b>{signed((rsTip.row.rsScore ?? 0) - (rsTip.row.rsExcess ?? 0))}%</b>
+          </div>
+          <div>
+            <span>vs average</span>
+            <b className={(rsTip.row.rsExcess ?? 0) >= 0 ? 'up' : 'down'}>
+              {signed(rsTip.row.rsExcess ?? 0)} pp
+            </b>
+          </div>
+          <div>
+            <span>Last quarter</span>
+            {rsTip.row.rsTrend === null ? (
+              <b className="flat">no data</b>
+            ) : (
+              <b
+                className={
+                  rsTip.row.rsTrend === 0
+                    ? 'flat'
+                    : rsTip.row.rsTrend > 0
+                      ? 'up'
+                      : 'down'
+                }
+              >
+                {rsTip.row.rsTrend === 0
+                  ? 'flat'
+                  : `${rsTip.row.rsTrend > 0 ? '▲' : '▼'} ${Math.abs(
+                      rsTip.row.rsTrend,
+                    )} pts`}{' '}
+                <small>was {rsTip.row.rsRating! - rsTip.row.rsTrend}</small>
+              </b>
+            )}
+          </div>
+        </div>
+        <p className="rs-tip__note">
+          Ranked 1–99 against the other stocks in this index. 90 means it beat
+          90% of them over the year, not that a trade is due.
+        </p>
+      </div>
+    )}
+    {stageTip && stageTip.row.stage && (
+      <div
+        className="rs-tip stage-tip"
+        style={{ left: stageTip.left, top: stageTip.top }}
+        role="tooltip"
+      >
+        <div className="rs-tip__head">
+          <span>Weinstein stage</span>
+          <span className={`stage-tip__move stage--${stageTip.row.stage.current}`}>
+            <b className="stage__now">S{stageTip.row.stage.current}</b>
+          </span>
+        </div>
+        <div className="stage-tip__now">
+          <b className={`stage--${stageTip.row.stage.current}`}>
+            {STAGE_NAMES[stageTip.row.stage.current]}
+          </b>
+          <span>{stageAge(stageTip.row.stage.sessions)} in this stage</span>
+        </div>
+        <div className="rs-tip__rows">
+          <div>
+            <span>150-day average</span>
+            <b className={stageTip.row.stage.slopePct >= 0 ? 'up' : 'down'}>
+              {signed(stageTip.row.stage.slopePct)}% / month
+            </b>
+          </div>
+          <div>
+            <span>Price vs average</span>
+            <b className={stageTip.row.stage.distancePct >= 0 ? 'up' : 'down'}>
+              {signed(stageTip.row.stage.distancePct)}%
+            </b>
+          </div>
+        </div>
+        <p className="stage-tip__read">
+          {stageRead(stageTip.row.stage.current, stageTip.row.direction)}
+        </p>
+        <p className="rs-tip__note">
+          {STAGE_HINT[stageTip.row.stage.current]}
+        </p>
+      </div>
+    )}
+    </>
   );
 }
 
@@ -361,6 +677,7 @@ function MobileRows({
   results,
   eps,
   delivery,
+  flashSymbol = null,
 }: {
   rows: Row[];
   selected: string | null;
@@ -369,6 +686,7 @@ function MobileRows({
   results: Record<string, ResultInfo | null>;
   eps: Record<string, EpsInfo>;
   delivery: Record<string, DeliveryInfo>;
+  flashSymbol?: string | null;
 }) {
   const [detailsSymbol, setDetailsSymbol] = useState<string | null>(null);
   const detailsRow = detailsSymbol
@@ -381,13 +699,16 @@ function MobileRows({
       {rows.map((row) => {
         const isSelected = selected === row.symbol;
         const insufficient = row.status === 'insufficient';
+        const trend = rsTrend(row);
         return (
           <li
             key={row.symbol}
+            data-symbol={row.symbol}
             className={[
               'mcard',
               isSelected ? 'is-selected' : '',
               insufficient ? 'is-insufficient' : '',
+              flashSymbol === row.symbol ? 'is-flash' : '',
             ]
               .filter(Boolean)
               .join(' ')}
@@ -463,6 +784,34 @@ function MobileRows({
                           <b className={`num ${sinceClass(row)}`}>
                             {pctText(row.sincePct)}
                           </b>
+                        </span>
+                      )}
+                      {row.rsRating !== null && (
+                        <span
+                          className={`mcard__rs ${rsClass(row.rsRating)}`}
+                          title={rsTitle(row)}
+                        >
+                          RS <b className="num">{row.rsRating}</b>
+                          {trend && (
+                            <span
+                              className={`rs__trend rs__trend--${trend.direction}`}
+                              aria-hidden="true"
+                            >
+                              {trend.label}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                      {row.stage !== null && (
+                        <span
+                          className={`mcard__stage stage--${row.stage.current}`}
+                          title={stageTitle(row.stage, row.direction)}
+                        >
+                          <span className="mcard__stage-label">Stage</span>
+                          <b className="stage__now">S{row.stage.current}</b>
+                          <span className="mcard__stage-name">
+                            {STAGE_NAMES[row.stage.current]}
+                          </span>
                         </span>
                       )}
                     </div>

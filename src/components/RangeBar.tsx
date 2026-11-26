@@ -7,6 +7,8 @@ type Props = {
   value: number;
   /** Show the exact low/high numbers under the track. */
   scale?: boolean;
+  /** Inline the bounds beside a slimmer track (compact mobile cards). */
+  compact?: boolean;
   className?: string;
 };
 
@@ -21,6 +23,7 @@ export function RangeBar({
   high,
   value,
   scale = true,
+  compact = false,
   className,
 }: Props) {
   const { ref, anchor, show, hide, cancelHide, dismiss } = useHoverPop<HTMLDivElement>();
@@ -48,19 +51,36 @@ export function RangeBar({
       onBlur={hide}
       tabIndex={0}
     >
-      <div
-        className="range__track"
-        role="img"
-        aria-label={`${formatPrice(value)} inside a 52-week range of ${formatPrice(low)} to ${formatPrice(high)}`}
-      >
-        <span className="range__fill" style={{ width: `${pos * 100}%` }} />
-        <span className="range__dot" style={{ left: `${pos * 100}%` }} />
-      </div>
-      {scale && (
-        <div className="range__scale">
-          <span>{formatPrice(low)}</span>
-          <span>{formatPrice(high)}</span>
+      {compact ? (
+        <div className="range__inline">
+          <span className="range__bound">{formatPrice(low)}</span>
+          <div
+            className="range__track"
+            role="img"
+            aria-label={`${formatPrice(value)} inside a 52-week range of ${formatPrice(low)} to ${formatPrice(high)}`}
+          >
+            <span className="range__fill" style={{ width: `${pos * 100}%` }} />
+            <span className="range__dot" style={{ left: `${pos * 100}%` }} />
+          </div>
+          <span className="range__bound">{formatPrice(high)}</span>
         </div>
+      ) : (
+        <>
+          <div
+            className="range__track"
+            role="img"
+            aria-label={`${formatPrice(value)} inside a 52-week range of ${formatPrice(low)} to ${formatPrice(high)}`}
+          >
+            <span className="range__fill" style={{ width: `${pos * 100}%` }} />
+            <span className="range__dot" style={{ left: `${pos * 100}%` }} />
+          </div>
+          {scale && (
+            <div className="range__scale">
+              <span>{formatPrice(low)}</span>
+              <span>{formatPrice(high)}</span>
+            </div>
+          )}
+        </>
       )}
 
       <HoverPop

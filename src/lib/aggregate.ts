@@ -1,5 +1,5 @@
 import type { Bar, Timeframe } from './types';
-import { monthKey, weekKey } from './date';
+import { monthKey, weekKey } from './date.js';
 
 type Bucket = {
   key: string;

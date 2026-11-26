@@ -51,7 +51,7 @@ export function Trajectory({
   const rangeLine = (
     <div className="traj__row">
       <span className="traj__label">52W</span>
-      <RangeBar low={row.low52} high={row.high52} value={row.close} />
+      <RangeBar low={row.low52} high={row.high52} value={row.close} compact={compact} />
     </div>
   );
   const epsLine = (

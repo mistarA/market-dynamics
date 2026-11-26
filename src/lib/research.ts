@@ -132,7 +132,7 @@ export function researchGroups(symbol: string): ResearchGroup[] {
         {
           label: 'StockScans · quarterly results',
           href: `https://www.stockscans.in/company/NSE:${upper}#quarterly-results`,
-          note: 'Quarterly results, growth and ratios for this NSE ticker. Remove the #quarterly-results fragment for the whole-company view.',
+          note: 'Quarterly results, growth and ratios for this NSE ticker.',
         },
       ],
     },

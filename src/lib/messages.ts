@@ -7,6 +7,7 @@ import type {
   Row,
   Snapshot,
   SnapshotIndex,
+  SnapshotSymbol,
   SwingMethod,
   Timeframe,
 } from './types';
@@ -14,6 +15,7 @@ import type {
 export type WorkerRequest =
   | { type: 'init'; snapshot: Snapshot }
   | { type: 'attach'; requestId: number; dataset: IndexDataset }
+  | { type: 'attachBars'; requestId: number; bars: { version: string; asOf: string; symbols: Record<string, SnapshotSymbol> } }
   | {
       type: 'compute';
       requestId: number;

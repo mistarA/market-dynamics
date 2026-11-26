@@ -14,9 +14,9 @@ type Props = {
 /**
  * The last filing with the quarter it covers: `05 Nov [30 Sept]`.
  *
- * A filled dot marks the filed quarter. When NSE has published the next board
- * meeting, its date is appended after a centre dot. Nothing is invented and
- * nothing is repeated when no date exists yet — the hover explains the gap.
+ * With a single filed result the dot is dropped — it only separates the filed
+ * date from the confirmed next board meeting. Nothing is invented and nothing
+ * is repeated when no date exists yet — the hover explains the gap.
  */
 export function ResultTrack({ symbol, info }: Props) {
   const [detail, setDetail] = useState<ResultDetail | undefined>(undefined);
@@ -48,7 +48,9 @@ export function ResultTrack({ symbol, info }: Props) {
       tabIndex={0}
     >
       <span className="result__line">
-        <span className="result__dot" aria-hidden="true" />
+        {info.nextDate && (
+          <span className="result__dot" aria-hidden="true" />
+        )}
         <span className="result__date">
           {info.lastFiled ? formatDateShort(info.lastFiled) : '—'}
         </span>

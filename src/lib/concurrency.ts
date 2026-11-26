@@ -57,3 +57,32 @@ export async function withRetry<T>(
 
   throw lastError;
 }
+
+/**
+ * A pause shared by a whole batch. When NSE starts answering 403/429 every
+ * worker parks on the same gate instead of hammering the endpoint, which is
+ * what turns a short throttle into a failed refresh.
+ */
+export type Cooldown = {
+  wait(): Promise<void>;
+  hold(ms: number): void;
+};
+
+export function createCooldown(): Cooldown {
+  let until = 0;
+  return {
+    async wait() {
+      const remaining = until - Date.now();
+      if (remaining > 0) await sleep(remaining);
+    },
+    hold(ms: number) {
+      until = Math.max(until, Date.now() + ms);
+    },
+  };
+}
+
+/** NSE says 403 when it is throttling; 429 is the polite version. */
+export function isRateLimit(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /NSE (403|429)\b/.test(message);
+}

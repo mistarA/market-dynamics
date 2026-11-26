@@ -1,6 +1,6 @@
-import { computeStructure } from './mss';
-import { findPivots } from './pivots';
-import { findZigzagPivots } from './swings';
+import { computeStructure } from './mss.js';
+import { findPivots } from './pivots.js';
+import { findZigzagPivots } from './swings.js';
 import type {
   Bar,
   BacktestEquityPoint,

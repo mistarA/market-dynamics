@@ -6,6 +6,8 @@ import refreshHandler from './api/refresh';
 import resultsHandler from './api/results';
 import epsHandler from './api/eps';
 import deliveryHandler from './api/delivery';
+import dealsHandler from './api/deals';
+import symbolsHandler from './api/symbols';
 
 type Handler = (req: any, res: any) => void | Promise<void>;
 
@@ -23,6 +25,8 @@ function localApi(): Plugin {
     '/api/results': resultsHandler as Handler,
     '/api/eps': epsHandler as Handler,
     '/api/delivery': deliveryHandler as Handler,
+    '/api/deals': dealsHandler as Handler,
+    '/api/symbols': symbolsHandler as Handler,
   };
 
   return {
