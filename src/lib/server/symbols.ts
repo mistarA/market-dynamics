@@ -132,8 +132,12 @@ export function lookupSymbols(
   const needle = query.trim().toUpperCase();
   if (!needle) return [];
 
+  // Only search indices the user can actually open.
+  const available = new Set(['NIFTY 50', 'NIFTY NEXT 50', 'NIFTY BANK']);
+  const filteredCatalogue = catalogue.filter((info) => available.has(info.key));
+
   const memberships = new Map<string, SymbolIndexRef[]>();
-  for (const info of catalogue) {
+  for (const info of filteredCatalogue) {
     const entry = cache.indices[info.key];
     if (!entry) continue;
     const ref = { key: info.key, short: info.short };
