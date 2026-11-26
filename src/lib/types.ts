@@ -53,6 +53,8 @@ export type Snapshot = {
   symbols: Record<string, SnapshotSymbol>;
   /** Precomputed table rows for the default view (day / 1 / fractal). */
   rows?: Row[];
+  /** Slugs of indices that have been backfilled from bhavcopy. */
+  backfilledIndices?: string[];
   /** Share of the universe fetched fresh in this run (1 when complete). */
   coverage?: number;
   /** Symbols carried forward from the previous snapshot after NSE failures. */

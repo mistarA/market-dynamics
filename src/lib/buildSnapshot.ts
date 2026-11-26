@@ -289,6 +289,7 @@ export async function buildSnapshot(
     indices,
     symbols: merged,
     rows: defaultRows,
+    backfilledIndices: options.previous?.backfilledIndices ?? [],
     coverage,
     carried,
   };

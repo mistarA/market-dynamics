@@ -151,7 +151,8 @@ export async function buildIndexDataset(
   applyRelativeStrength(defaultRows, barsFor);
 
   const freshCount = Object.keys(fresh).length;
-  const coverage = Object.keys(data).length === symbols.length ? 1 : missing.length > 0 ? freshCount / missing.length : 1;
+  const allHaveBars = symbols.every((s) => Boolean(options.core.symbols[s] || data[s]));
+  const coverage = allHaveBars ? 1 : missing.length > 0 ? freshCount / missing.length : 1;
   const covered =
     missing.length > 0 ? Object.keys(data).length / missing.length : 1;
 

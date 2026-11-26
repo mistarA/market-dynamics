@@ -19,6 +19,37 @@ import { readBhavcopyDay, sessionLabels, type BhavcopyDay } from './bhavcopy.js'
 
 /** Sessions appended per run; keeps a refresh inside the function limit. */
 const MAX_SESSIONS = 12;
+
+/**
+ * Collect bhavcopy sessions newer than `previousAsOf`, up to `maxSessions`.
+ * Oldest first, capped, so a single run stays inside the function limit.
+ */
+export async function collectSessions(
+  previousAsOf: string,
+  today: string,
+  maxSessions: number = MAX_SESSIONS,
+): Promise<{ sessions: string[]; byDate: Map<string, BhavcopyDay> }> {
+  const byDate = new Map<string, BhavcopyDay>();
+  if (today <= previousAsOf) return { sessions: [], byDate };
+
+  const labels = sessionLabels(nextDay(previousAsOf), today);
+  for (const label of labels) {
+    if (byDate.size >= maxSessions) break;
+    const day = await readBhavcopyDay(label).catch(() => null);
+    if (!day) {
+      const dd = label.slice(0, 2);
+      const mm = label.slice(2, 4);
+      const yyyy = label.slice(4, 8);
+      const dow = new Date(`${yyyy}-${mm}-${dd}T00:00:00Z`).getUTCDay();
+      if (dow === 0 || dow === 6) continue;
+      break;
+    }
+    if (day.date <= previousAsOf) continue;
+    byDate.set(day.date, day);
+  }
+
+  return { sessions: [...byDate.keys()].sort(), byDate };
+}
 /** Bars older than this are dropped, matching the 3-year build window. */
 const HISTORY_DAYS = 3 * 365;
 const DAY_MS = 86_400_000;
@@ -51,30 +82,13 @@ export async function appendFromBhavcopy(
   const today = options.today ?? istMarketState().today;
   if (today <= previous.asOf) return null;
 
-  const maxSessions = options.maxSessions ?? MAX_SESSIONS;
-  const labels = sessionLabels(nextDay(previous.asOf), today);
+  const { sessions, byDate } = await collectSessions(
+    previous.asOf,
+    today,
+    options.maxSessions,
+  );
+  if (sessions.length === 0) return null;
 
-  // Oldest first: a capped batch must stay contiguous, otherwise the snapshot
-  // would jump forward and leave a hole in the middle.
-  const byDate = new Map<string, BhavcopyDay>();
-  for (const label of labels) {
-    if (byDate.size >= maxSessions) break;
-    const day = await readBhavcopyDay(label).catch(() => null);
-    if (!day) {
-      // Weekends have no bhavcopy: skip them instead of stopping.
-      const dd = label.slice(0, 2);
-      const mm = label.slice(2, 4);
-      const yyyy = label.slice(4, 8);
-      const dow = new Date(`${yyyy}-${mm}-${dd}T00:00:00Z`).getUTCDay();
-      if (dow === 0 || dow === 6) continue;
-      break; // weekday with no data: not published yet
-    }
-    if (day.date <= previous.asOf) continue; // holiday or duplicate session
-    byDate.set(day.date, day);
-  }
-  if (byDate.size === 0) return null;
-
-  const sessions = [...byDate.keys()].sort();
   const newest = sessions[sessions.length - 1];
   const cutoff = new Date(Date.parse(`${newest}T00:00:00Z`) - HISTORY_DAYS * DAY_MS)
     .toISOString()
@@ -131,6 +145,7 @@ export async function appendFromBhavcopy(
     source: 'bhavcopy',
     symbols,
     rows: defaultRows,
+    backfilledIndices: previous.backfilledIndices,
     coverage: total > 0 ? covered / total : 0,
     carried: total - covered,
   };

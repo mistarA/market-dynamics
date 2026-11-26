@@ -2,7 +2,7 @@ import { put } from '@vercel/blob';
 import { buildSnapshot } from '../src/lib/buildSnapshot.js';
 import type { BuildReport } from '../src/lib/buildSnapshot.js';
 import { istMarketState } from '../src/lib/date.js';
-import { appendFromBhavcopy } from '../src/lib/server/append.js';
+import { appendFromBhavcopy, collectSessions } from '../src/lib/server/append.js';
 import type { AppendResult } from '../src/lib/server/append.js';
 import { runtime } from '../src/lib/server/runtime.js';
 import {
@@ -212,7 +212,14 @@ export default async function handler(req: Req, res: Res) {
       if (!appended) {
         // Already current (or no newer session yet): re-publish the existing
         // snapshot with the split payload so core/bars stay in sync.
-        if (previous && market.today <= previous.asOf) {
+        const daysBehind = previous
+          ? Math.round(
+              (Date.parse(`${market.today}T00:00:00Z`) -
+                Date.parse(`${previous.asOf}T00:00:00Z`)) /
+                86_400_000,
+            )
+          : 999;
+        if (previous && daysBehind <= 2) {
           snapshot = previous;
           console.log(
             JSON.stringify({
@@ -322,6 +329,61 @@ export default async function handler(req: Req, res: Res) {
     };
     await rt.store.write(rt.path.catalogue, catalogueCache);
     await writeScripcodes(rt, scripcodes);
+
+    // Keep cached index datasets (Nifty Next 50, Bank, …) current too. They are
+    // built once from bhavcopy and never touched by the cron otherwise.
+    try {
+      const backfilled = snapshot.backfilledIndices ?? [];
+      for (const slug of backfilled) {
+        const info = snapshot.catalogue.find((i: any) => i.slug === slug);
+        if (!info) continue;
+        const path = rt.path.index(slug);
+        const dataset = await rt.store.read<any>(path).catch(() => null);
+        if (!dataset?.data || !dataset.asOf || dataset.asOf >= snapshot.asOf) continue;
+        const { sessions, byDate } = await collectSessions(
+          dataset.asOf,
+          snapshot.asOf,
+          12,
+        );
+        if (sessions.length === 0) continue;
+        const data = { ...dataset.data } as Record<string, any>;
+        const newest = sessions[sessions.length - 1];
+        let covered = 0;
+        for (const [sym, meta] of Object.entries(data)) {
+          const bars = [...(meta.bars ?? [])];
+          for (const session of sessions) {
+            const bar = byDate.get(session)?.bars.get(sym);
+            if (!bar) continue;
+            const last = bars[bars.length - 1];
+            if (last && last[0] >= session) continue;
+            bars.push(bar);
+          }
+          data[sym] = { ...meta, bars };
+          const last = bars[bars.length - 1];
+          if (last && last[0] === newest) covered += 1;
+        }
+        const updated = {
+          ...dataset,
+          version: snapshot.version,
+          asOf: newest,
+          data,
+          coverage:
+            Object.keys(data).length > 0
+              ? covered / Object.keys(data).length
+              : dataset.coverage,
+        };
+        await rt.store.write(rt.path.index(slug, snapshot.version), updated);
+        await rt.store.write(rt.path.index(slug), updated);
+      }
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          phase: 'index-datasets',
+          ok: false,
+          error: cleanMessage(error),
+        }),
+      );
+    }
 
     const durationMs = Date.now() - started;
     console.log(

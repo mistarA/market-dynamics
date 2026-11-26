@@ -101,6 +101,18 @@ async function main() {
   await rt.store.write(versionedPath, dataset);
   console.log('written', path, versionedPath);
 
+  // Register this index in the core snapshot so the cron knows to keep it
+  // current. Read fresh (cache-busted) to avoid clobbering.
+  const freshCore = await readCoreSnapshot(rt);
+  if (freshCore) {
+    const list = new Set(freshCore.backfilledIndices ?? []);
+    list.add(info.slug);
+    freshCore.backfilledIndices = [...list];
+    await rt.store.write('snapshots/snapshot.json', freshCore);
+    await rt.store.write('snapshots/core.json', { ...freshCore, symbols: {}, rows: freshCore.rows });
+    console.log(`registered ${info.slug} in core.backfilledIndices`);
+  }
+
   // Update scripcodes cache.
   const scripcodes = await readScripcodes(rt);
   for (const sym of symbols) {
