@@ -665,8 +665,12 @@ export default function App() {
     const primary = new Set(
       (snapshot?.indices ?? []).map((item) => item.key),
     );
+    const available = new Set(['NIFTY NEXT 50', 'NIFTY BANK']);
     return catalogue.filter(
-      (item) => !loadedKeys.has(item.key) && !primary.has(item.key),
+      (item) =>
+        !loadedKeys.has(item.key) &&
+        !primary.has(item.key) &&
+        available.has(item.key),
     );
   }, [catalogue, loadedKeys, snapshot]);
 
