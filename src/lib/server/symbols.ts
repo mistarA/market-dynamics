@@ -33,6 +33,12 @@ const REFRESH_BUDGET = 12;
 const FULL_CONCURRENCY = 10;
 const STALE_CONCURRENCY = 5;
 
+async function availableCatalogue(rt: Runtime): Promise<IndexInfo[]> {
+  const all = await loadCatalogue(rt);
+  const available = new Set(['NIFTY 50', 'NIFTY NEXT 50', 'NIFTY BANK']);
+  return all.filter((info) => available.has(info.key));
+}
+
 async function fetchIndexSymbols(info: IndexInfo): Promise<IndexEntry> {
   const symbols = await fetchConstituents(info.key);
   return { at: Date.now(), symbols };
@@ -69,7 +75,7 @@ export async function loadSymbolMap(
   rt: Runtime,
   options: { refresh?: boolean } = {},
 ): Promise<{ cache: SymbolMapCache; catalogue: IndexInfo[]; stale: number }> {
-  const catalogue = await loadCatalogue(rt);
+  const catalogue = await availableCatalogue(rt);
   const cache = options.refresh
     ? null
     : await rt.store.read<SymbolMapCache>(rt.path.symbols);
