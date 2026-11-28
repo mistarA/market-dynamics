@@ -13,6 +13,7 @@ import type {
   Row,
   RowStatus,
   SnapshotSymbol,
+  Stage,
   SwingMethod,
   Timeframe,
 } from './types';
@@ -290,7 +291,8 @@ export type SortKey =
   | 'since'
   | 'close'
   | 'rs'
-  | 'stage';
+  | 'stage'
+  | 'direction';
 
 export function sortRows(rows: Row[], key: SortKey, direction: 'asc' | 'desc'): Row[] {
   const factor = direction === 'asc' ? 1 : -1;
@@ -298,6 +300,12 @@ export function sortRows(rows: Row[], key: SortKey, direction: 'asc' | 'desc'): 
 
   copy.sort((a, b) => {
     if (key === 'symbol') return a.symbol.localeCompare(b.symbol) * factor;
+    if (key === 'direction') {
+      // bullish = +1, bearish = -1, null = 0
+      const rank = (r: Row) =>
+        r.direction === 'bullish' ? 1 : r.direction === 'bearish' ? -1 : 0;
+      return (rank(a) - rank(b)) * factor || a.symbol.localeCompare(b.symbol);
+    }
     if (key === 'recent') {
       // Symbols without a confirmed shift always stay at the bottom.
       const aMissing = a.status === 'insufficient' || a.barsSince === null;
@@ -350,13 +358,15 @@ if (key === 'since') {
 
 export function filterRows(
   rows: Row[],
-  options: { direction?: Direction | 'all'; query?: string },
+  options: { direction?: Direction | 'all'; stage?: Stage | 'all'; query?: string },
 ): Row[] {
   const query = (options.query ?? '').trim().toUpperCase();
   const direction = options.direction ?? 'all';
+  const stage = options.stage ?? 'all';
 
   return rows.filter((row) => {
     if (direction !== 'all' && row.direction !== direction) return false;
+    if (stage !== 'all' && row.stage?.current !== stage) return false;
     if (!query) return true;
     return (
       row.symbol.includes(query) ||

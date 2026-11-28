@@ -52,6 +52,7 @@ import type {
   ResultInfo,
   Row,
   Snapshot,
+  Stage,
   SwingMethod,
   Timeframe,
 } from './lib/types';
@@ -118,6 +119,7 @@ const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: 'since', label: 'Move since shift' },
   { key: 'rs', label: 'Relative strength' },
   { key: 'stage', label: 'Stage (1–4)' },
+  { key: 'direction', label: 'Direction' },
 ];
 const SORT_SHORT: Record<SortKey, string> = {
   recent: 'Recent',
@@ -127,6 +129,7 @@ const SORT_SHORT: Record<SortKey, string> = {
   close: 'LTP',
   rs: 'RS',
   stage: 'Stage',
+  direction: 'Dir',
 };
 const TIMEFRAME_SHORT: Record<Timeframe, string> = {
   day: 'Daily',
@@ -259,6 +262,7 @@ export default function App() {
   }, [sheet]);
 
   const [direction, setDirection] = useState<Direction | 'all'>('all');
+  const [stageFilter, setStageFilter] = useState<Stage | 'all'>('all');
   const [query, setQuery] = useState('');
   /** Cross-index lookup results for the search dropdown. */
   const [lookup, setLookup] = useState<SymbolLookup | null>(null);
@@ -731,8 +735,8 @@ export default function App() {
   }, [query]);
 
   const visibleRows = useMemo(
-    () => sortRows(filterRows(rows, { direction, query }), sort.key, sort.dir),
-    [rows, direction, query, sort],
+    () => sortRows(filterRows(rows, { direction, stage: stageFilter, query }), sort.key, sort.dir),
+    [rows, direction, stageFilter, query, sort],
   );
 
   const summary = useMemo(() => summarise(rows), [rows]);
@@ -1489,6 +1493,33 @@ export default function App() {
                 </div>
 
                 <div className="dropdown__group">
+                  <span className="dropdown__label">Stage</span>
+                  <div
+                    className="segmented"
+                    role="group"
+                    aria-label="Stage"
+                  >
+                    {(
+                      [
+                        ['all', 'All'],
+                        [1, 'S1'],
+                        [2, 'S2'],
+                        [3, 'S3'],
+                        [4, 'S4'],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        className={stageFilter === value ? 'is-active' : ''}
+                        onClick={() => setStageFilter(value as Stage | 'all')}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="dropdown__group">
                   <span className="dropdown__label">Swing method</span>
                   <ChipGroup
                     className="dropdown__seg"
@@ -1783,7 +1814,7 @@ export default function App() {
           <section className="panel">
             {visibleRows.length === 0 ? (
               <div className="empty">
-                {rows.length === 0 && direction === 'all' && query === '' ? (
+                {rows.length === 0 && direction === 'all' && stageFilter === 'all' && query === '' ? (
                   <>
                     <p>
                       No historical data for this index. NSE's historical feed is
@@ -1800,6 +1831,7 @@ export default function App() {
                       className="btn btn--ghost"
                       onClick={() => {
                         setDirection('all');
+                        setStageFilter('all');
                         setQuery('');
                       }}
                     >
@@ -2107,6 +2139,32 @@ export default function App() {
                         key={value}
                         className={direction === value ? 'is-active' : ''}
                         onClick={() => setDirection(value)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="sheet__group">
+                  <span className="sheet__label">Stage</span>
+                  <div
+                    className="segmented sheet__seg"
+                    role="group"
+                    aria-label="Stage"
+                  >
+                    {(
+                      [
+                        ['all', 'All'],
+                        [1, 'S1'],
+                        [2, 'S2'],
+                        [3, 'S3'],
+                        [4, 'S4'],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        className={stageFilter === value ? 'is-active' : ''}
+                        onClick={() => setStageFilter(value as Stage | 'all')}
                       >
                         {label}
                       </button>
