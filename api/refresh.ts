@@ -12,7 +12,12 @@ import {
 } from '../src/lib/server/state.js';
 import type { CatalogueCache } from '../src/lib/server/catalogue.js';
 import { fetchSymbols, type ScripcodeMap } from '../src/lib/symbols.js';
-import type { Snapshot } from '../src/lib/types.js';
+import {
+  analyse,
+  applyRelativeStrength,
+  tuplesToBars,
+} from '../src/lib/rank.js';
+import type { AnalysisContext, Row, Snapshot } from '../src/lib/types.js';
 
 /**
  * Rebuild the core snapshot from the NSE charting API and publish it to Blob.
@@ -392,6 +397,45 @@ export default async function handler(req: Req, res: Res) {
               ? covered / Object.keys(data).length
               : dataset.coverage,
         };
+        // Rebuild the precomputed table rows too; appending bars alone leaves
+        // the client's instant-paint rows frozen at the dataset's build date.
+        try {
+          const metaFor = (sym: string) => snapshot.symbols[sym] ?? data[sym];
+          const barsFor = (sym: string) => {
+            const meta = metaFor(sym);
+            return meta ? tuplesToBars(meta.bars) : [];
+          };
+          const rows: Row[] = [];
+          const context: AnalysisContext = {
+            provisional: false,
+            today: snapshot.asOf,
+            asOf: snapshot.asOf,
+          };
+          let staleSymbols = 0;
+          for (const sym of dataset.index?.symbols ?? Object.keys(data)) {
+            const meta = metaFor(sym);
+            if (!meta) continue;
+            try {
+              rows.push(analyse(sym, meta, 'day', 1, 'fractal', context).row);
+              const last = meta.bars[meta.bars.length - 1];
+              if (!last || last[0] < newest) staleSymbols += 1;
+            } catch {
+              // A single bad symbol must not block the dataset.
+            }
+          }
+          applyRelativeStrength(rows, barsFor);
+          updated.rows = rows;
+          updated.carried = staleSymbols;
+        } catch (error) {
+          console.error(
+            JSON.stringify({
+              phase: 'index-rows',
+              ok: false,
+              key: info.key,
+              error: cleanMessage(error),
+            }),
+          );
+        }
         await rt.store.write(rt.path.index(slug, snapshot.version), updated);
         await rt.store.write(rt.path.index(slug), updated);
       }
