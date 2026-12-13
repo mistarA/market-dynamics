@@ -3342,7 +3342,7 @@ input[type='search']::placeholder {
     display: block;
     padding: 0;
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: 16px;
     background: var(--bg-soft);
     overflow: hidden;
     cursor: pointer;
@@ -3354,7 +3354,7 @@ input[type='search']::placeholder {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 14px 14px 12px;
+    padding: 16px 16px 14px;
   }
 
   .mcard__main:active {
@@ -3365,7 +3365,7 @@ input[type='search']::placeholder {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 10px;
+    gap: 14px;
     min-width: 0;
   }
 
@@ -3373,7 +3373,7 @@ input[type='search']::placeholder {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
   }
 
   .mcard__id {
@@ -3384,7 +3384,12 @@ input[type='search']::placeholder {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
+  }
+
+  .mcard__title .pill {
+    padding: 2px 6px;
+    letter-spacing: 0.06em;
   }
 
   .mcard__symbol {
@@ -3392,9 +3397,10 @@ input[type='search']::placeholder {
     align-items: center;
     gap: 6px;
     min-width: 0;
-    font-size: 15px;
+    font-size: 17px;
     font-weight: 700;
-    letter-spacing: 0.01em;
+    letter-spacing: -0.01em;
+    line-height: 1.1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -3411,32 +3417,39 @@ input[type='search']::placeholder {
   .mcard__subline {
     display: flex;
     align-items: center;
-    gap: 5px;
-    margin-top: 3px;
+    gap: 4px;
+    margin-top: 4px;
     font-family: var(--mono);
-    font-size: 10px;
+    font-size: 11px;
     color: var(--muted-2);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .mcard__quote {
+  .mcard__head-right {
     display: flex;
     flex: none;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .mcard__quote {
+    display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 2px;
+    gap: 3px;
   }
 
   .mcard__price {
-    font-size: 15px;
+    font-size: 18px;
     font-weight: 600;
-    line-height: 1.15;
+    letter-spacing: -0.01em;
+    line-height: 1.1;
   }
 
   .mcard__chg {
-    font-size: 11px;
+    font-size: 11.5px;
     font-weight: 600;
   }
 
@@ -3451,15 +3464,15 @@ input[type='search']::placeholder {
   .mcard__grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-    padding-top: 10px;
+    gap: 12px;
+    padding-top: 14px;
     border-top: 1px solid var(--line);
   }
 
   .mcard__cell {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
     min-width: 0;
   }
 
@@ -3468,24 +3481,26 @@ input[type='search']::placeholder {
   }
 
   .mcard__cell-label {
-    font-size: 8.5px;
+    font-size: 10px;
     font-weight: 600;
-    letter-spacing: 0.09em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--muted-2);
   }
 
   .mcard__cell-value {
-    font-family: var(--mono);
-    font-size: 13px;
+    font-family: var(--sans);
+    font-variant-numeric: tabular-nums;
+    font-size: 15px;
     font-weight: 600;
+    letter-spacing: -0.01em;
     color: var(--text);
     white-space: nowrap;
   }
 
   .mcard__cell-sub {
     font-family: var(--mono);
-    font-size: 9.5px;
+    font-size: 10.5px;
     color: var(--muted-2);
     white-space: nowrap;
     overflow: hidden;
@@ -3499,13 +3514,17 @@ input[type='search']::placeholder {
     min-width: 0;
   }
 
+  .mcard__cell--stage .mcard__cell-line {
+    justify-content: space-between;
+  }
+
   .mcard__trend {
     display: inline-grid;
     place-items: center;
-    width: 14px;
-    height: 14px;
-    border-radius: 3px;
-    font-size: 8px;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    font-size: 9px;
     font-weight: 700;
   }
 
@@ -3520,10 +3539,10 @@ input[type='search']::placeholder {
   }
 
   .mcard__stage-pill {
-    padding: 1px 5px;
-    border-radius: 3px;
+    padding: 2px 7px;
+    border-radius: 5px;
     font-family: var(--sans);
-    font-size: 9px;
+    font-size: 10px;
     color: var(--muted);
     background: var(--wash);
     white-space: nowrap;
@@ -3549,27 +3568,27 @@ input[type='search']::placeholder {
   .mcard__actions {
     display: flex;
     flex: none;
-    flex-direction: column;
-    gap: 8px;
+    flex-direction: row;
+    gap: 6px;
   }
 
-  /* 44px thumb targets, aligned with the header rows. */
-  .mcard__chart {
+  /* Compact utility actions, matching the editorial header cluster. */
+  .mcard__action {
     display: inline-flex;
     flex: none;
     align-items: center;
     justify-content: center;
-    width: 44px;
-    height: 44px;
+    width: 34px;
+    height: 34px;
     padding: 0;
     border: 1px solid var(--line-strong);
-    border-radius: 3px;
+    border-radius: 9px;
     background: var(--bg-soft);
     color: var(--muted);
     -webkit-tap-highlight-color: transparent;
   }
 
-  .mcard__chart:active {
+  .mcard__action:active {
     border-color: var(--accent);
     color: var(--accent);
   }
@@ -3586,6 +3605,7 @@ input[type='search']::placeholder {
   /* Full-width details strip, separated by a hairline divider. */
   .mcard__range {
     border-top: 1px solid var(--line);
+    background: color-mix(in srgb, var(--text) 2.4%, var(--bg-soft));
   }
 
   /* -- drawer touch sizes */
@@ -4115,8 +4135,8 @@ input[type='search']::placeholder {
 .mcard__actions {
   display: flex;
   flex: none;
-  flex-direction: column;
-  gap: 8px;
+  flex-direction: row;
+  gap: 6px;
 }
 
 @media (max-width: 620px) {
@@ -4620,7 +4640,7 @@ input[type='search']::placeholder {
 
 /* The strip itself is the tap target, including its padding. */
 .traj--tappable {
-  padding: 11px 14px 12px;
+  padding: 13px 16px 14px;
   border-radius: 0;
   cursor: pointer;
   outline: none;

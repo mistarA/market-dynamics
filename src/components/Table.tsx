@@ -789,23 +789,63 @@ function MobileRows({
                       )}
                     </div>
                   </div>
-                  <div className="mcard__quote">
-                    <span className="mcard__price num">
-                      {formatPrice(row.close)}
-                    </span>
-                    <span
-                      className={`mcard__chg num ${
-                        row.changePct === null
-                          ? 'flat'
-                          : row.changePct > 0
-                            ? 'up'
-                            : row.changePct < 0
-                              ? 'down'
-                              : 'flat'
-                      }`}
-                    >
-                      {pctText(row.changePct)}
-                    </span>
+                  <div className="mcard__head-right">
+                    <div className="mcard__quote">
+                      <span className="mcard__price num">
+                        {formatPrice(row.close)}
+                      </span>
+                      <span
+                        className={`mcard__chg num ${
+                          row.changePct === null
+                            ? 'flat'
+                            : row.changePct > 0
+                              ? 'up'
+                              : row.changePct < 0
+                                ? 'down'
+                                : 'flat'
+                        }`}
+                      >
+                        {row.changePct !== null && row.changePct !== 0 && (
+                          <span aria-hidden="true">
+                            {row.changePct > 0 ? '▲' : '▼'}{' '}
+                          </span>
+                        )}
+                        {pctText(row.changePct)}
+                      </span>
+                    </div>
+                    <div className="mcard__actions">
+                      <button
+                        type="button"
+                        className="mcard__action"
+                        aria-label={`Open ${row.symbol} chart full screen`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onChart(row.symbol);
+                        }}
+                        onKeyDown={(event) => event.stopPropagation()}
+                      >
+                        <svg
+                          viewBox="0 0 16 16"
+                          width="16"
+                          height="16"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.35"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M2.2 1.9v11.9h11.9" />
+                          <path d="M4.6 10.6 7 7.7l2.2 1.9 3.2-4.6" />
+                          <path d="M12.4 5h1.9v1.9" />
+                        </svg>
+                      </button>
+                      <ResearchLink
+                        symbol={row.symbol}
+                        className="mcard__action mcard__research"
+                        book
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -900,7 +940,9 @@ function MobileRows({
                               {STAGE_NAMES[row.stage.current]}
                             </span>
                             <span className="mcard__stage-pill num">
-                              {stageAge(row.stage.sessions)}
+                              {stageAge(row.stage.sessions)} •{' '}
+                              {row.stage.distancePct >= 0 ? 'above' : 'below'}{' '}
+                              150D
                             </span>
                           </span>
                         </div>
@@ -910,39 +952,6 @@ function MobileRows({
                 )}
               </div>
 
-              <div className="mcard__actions">
-                <button
-                  type="button"
-                  className="mcard__chart"
-                  aria-label={`Open ${row.symbol} chart full screen`}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onChart(row.symbol);
-                  }}
-                  onKeyDown={(event) => event.stopPropagation()}
-                >
-                  <svg
-                    viewBox="0 0 16 16"
-                    width="17"
-                    height="17"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.35"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M2.2 1.9v11.9h11.9" />
-                    <path d="M4.6 10.6 7 7.7l2.2 1.9 3.2-4.6" />
-                    <path d="M12.4 5h1.9v1.9" />
-                  </svg>
-                </button>
-                <ResearchLink
-                  symbol={row.symbol}
-                  className="mcard__chart mcard__research"
-                  book
-                />
-              </div>
             </div>
 
             {!insufficient && (
