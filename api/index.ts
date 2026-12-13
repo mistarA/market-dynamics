@@ -112,6 +112,10 @@ export default async function handler(req: Req, res: Res) {
       if (
         cached &&
         cached.version === core.version &&
+        // A dataset built while the charting feed was down can be carried
+        // forward weeks behind the core; rebuild it instead of serving
+        // stale bars (and stale row labels) for this version forever.
+        cached.asOf >= core.asOf &&
         cached.index.key === key &&
         Array.isArray(cached.index.symbols)
       ) {

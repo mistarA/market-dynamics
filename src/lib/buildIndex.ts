@@ -1,5 +1,6 @@
 import { fetchConstituents } from './sources/indices.js';
 import { adjustTuples } from './adjust.js';
+import { collectSessions } from './server/append.js';
 import { fetchSymbols, type ScripcodeMap, type SymbolReport } from './symbols.js';
 import { analyse, applyRelativeStrength, tuplesToBars } from './rank.js';
 import { createCooldown, sleep } from './concurrency.js';
@@ -127,6 +128,42 @@ export async function buildIndexDataset(
     }
   }
 
+  // The charting feed has been returning empty history, so every missing
+  // symbol can end up carried from the previous build. Append bhavcopy
+  // sessions since that build (the archive the cron falls back to) instead
+  // of freezing the dataset weeks behind the core snapshot, which left
+  // every row flagged stale.
+  const carriedSymbols = missing.filter((symbol) => data[symbol] && !fresh[symbol]);
+  if (carriedSymbols.length > 0) {
+    let cursor = options.core.asOf;
+    for (const symbol of carriedSymbols) {
+      const bars = data[symbol].bars;
+      const last = bars[bars.length - 1]?.[0];
+      if (last && last < cursor) cursor = last;
+    }
+    for (let batch = 0; batch < 6 && cursor < options.core.asOf; batch += 1) {
+      const { sessions, byDate } = await collectSessions(cursor, options.core.asOf, 12);
+      if (sessions.length === 0) break;
+      for (const symbol of carriedSymbols) {
+        const bars = [...data[symbol].bars];
+        for (const session of sessions) {
+          const bar = byDate.get(session)?.bars.get(symbol);
+          if (!bar) continue;
+          const last = bars[bars.length - 1];
+          if (last && last[0] >= session) continue;
+          bars.push(bar);
+        }
+        data[symbol] = { ...data[symbol], bars };
+      }
+      cursor = sessions[sessions.length - 1];
+    }
+    carried = carriedSymbols.filter((symbol) => {
+      const bars = data[symbol].bars;
+      const last = bars[bars.length - 1]?.[0];
+      return !last || last < options.core.asOf;
+    }).length;
+  }
+
   // Normalise carried series that predate the corporate-action adjustment.
   for (const [symbol, meta] of Object.entries(data)) {
     data[symbol] = { ...meta, bars: adjustTuples(meta.bars) };
@@ -162,9 +199,19 @@ export async function buildIndexDataset(
   const covered =
     missing.length > 0 ? Object.keys(data).length / missing.length : 1;
 
+  // Report the newest session actually held, not the core date, so a
+  // dataset that could not be brought current does not masquerade as fresh
+  // (and the cache guard in api/index rebuilds it next time).
+  let heldAsOf = '';
+  for (const symbol of symbols) {
+    const meta = options.core.symbols[symbol] ?? data[symbol];
+    const last = meta?.bars[meta.bars.length - 1]?.[0] ?? '';
+    if (last > heldAsOf) heldAsOf = last;
+  }
+
   const dataset: IndexDataset = {
     version: options.core.version,
-    asOf: options.core.asOf,
+    asOf: heldAsOf || options.core.asOf,
     index: { ...options.info, symbols },
     data,
     rows: defaultRows,
