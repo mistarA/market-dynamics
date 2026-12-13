@@ -611,7 +611,6 @@ export function Table({
                         high={row.high52}
                         value={row.close}
                         compact
-                        showBounds={false}
                       />
                     </div>
                   ) : (
