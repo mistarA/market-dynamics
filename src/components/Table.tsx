@@ -96,6 +96,24 @@ function stageTitle(stage: StageInfo, direction: Direction | null): string {
   )}. ${stageRead(stage.current, direction)}`;
 }
 
+/**
+ * Distance from the close to the active stop: support in an uptrend,
+ * resistance in a downtrend. Positive means price still has room; negative
+ * means the close is already beyond the stop.
+ */
+function stopDistance(
+  row: Row,
+): { level: number; pct: number; breached: boolean } | null {
+  if (row.trend === 0 || !(row.close > 0)) return null;
+  const level = row.trend === -1 ? row.activeHigh : row.activeLow;
+  if (level === null || !(level > 0)) return null;
+  const pct =
+    row.trend === -1
+      ? ((level - row.close) / row.close) * 100
+      : ((row.close - level) / row.close) * 100;
+  return { level, pct, breached: pct < 0 };
+}
+
 function rsTitle(row: Row): string {
   if (row.rsRating === null || row.rsScore === null) {
     return 'Relative strength needs a full year of daily bars';
@@ -297,7 +315,12 @@ export function Table({
             >
               RS{sortIndicator(sort, 'rs')}
             </th>
-            <th className="col-structure">Active swing</th>
+            <th
+              className="col-structure"
+              title="Latest confirmed swing high (R) and low (S). SL is the close’s distance from the active stop: support in an uptrend, resistance in a downtrend."
+            >
+              Active swing
+            </th>
             <th
               className="col-range"
               title="52-week range, quarterly EPS trend, and the last result date with the quarter it covers"
@@ -326,6 +349,7 @@ export function Table({
             const insufficient = row.status === 'insufficient';
             const industry = cleanIndustry(row.industry);
             const trend = rsTrend(row);
+            const stop = stopDistance(row);
             return (
               <tr
                 key={row.symbol}
@@ -514,6 +538,31 @@ export function Table({
                         <span className="swing__row">
                           <span className="swing__tag swing__tag--sup">S</span>
                           {formatPrice(row.activeLow)}
+                        </span>
+                      )}
+                      {stop && (
+                        <span
+                          className={`swing__stop${
+                            stop.breached ? ' is-breached' : ''
+                          }`}
+                          title={
+                            stop.breached
+                              ? `Close is ${Math.abs(stop.pct).toFixed(
+                                  1,
+                                )}% beyond the active stop at ${formatPrice(
+                                  stop.level,
+                                )}`
+                              : `Close is ${stop.pct.toFixed(
+                                  1,
+                                )}% from the active stop at ${formatPrice(
+                                  stop.level,
+                                )}`
+                          }
+                        >
+                          SL ·{' '}
+                          {stop.breached
+                            ? `${Math.abs(stop.pct).toFixed(1)}% past`
+                            : `${stop.pct.toFixed(1)}% away`}
                         </span>
                       )}
                     </div>
