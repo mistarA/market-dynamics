@@ -1,4 +1,5 @@
 import { fetchDaily, resolveSymbol } from './sources/charting.js';
+import { adjustBars } from './adjust.js';
 import { mapPool, type Cooldown, isRateLimit } from './concurrency.js';
 import type { Bar, BarTuple, ResolvedSymbol, SnapshotSymbol } from './types.js';
 
@@ -161,6 +162,10 @@ export async function fetchSymbols(
           throw firstError;
         }
       }
+
+      // A split or bonus leaves a jump in the raw series; rescale the history
+      // so every consumer sees one continuous price scale.
+      bars = adjustBars(bars);
 
       report.bars = bars.length;
       report.first = bars[0].d;

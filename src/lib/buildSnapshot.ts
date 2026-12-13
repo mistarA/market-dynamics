@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fetchCatalogue, fetchMemberships, unionSymbols } from './sources/indices.js';
+import { adjustTuples } from './adjust.js';
 import { fetchSymbols, type ScripcodeMap, type SymbolReport } from './symbols.js';
 import { analyse, applyRelativeStrength, tuplesToBars } from './rank.js';
 import { createCooldown, sleep } from './concurrency.js';
@@ -243,6 +244,12 @@ export async function buildSnapshot(
       merged[ticker] = old;
       carried += 1;
     }
+  }
+
+  // Carried series can predate this adjustment; normalise every symbol here
+  // too. Freshly fetched bars are already adjusted, so this is a no-op for them.
+  for (const [ticker, meta] of Object.entries(merged)) {
+    merged[ticker] = { ...meta, bars: adjustTuples(meta.bars) };
   }
 
   const asOf = fetched.latest ?? toDate;

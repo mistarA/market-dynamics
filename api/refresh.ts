@@ -2,6 +2,7 @@ import { put } from '@vercel/blob';
 import { buildSnapshot } from '../src/lib/buildSnapshot.js';
 import type { BuildReport } from '../src/lib/buildSnapshot.js';
 import { istMarketState } from '../src/lib/date.js';
+import { adjustTuples } from '../src/lib/adjust.js';
 import { appendFromBhavcopy, collectSessions } from '../src/lib/server/append.js';
 import type { AppendResult } from '../src/lib/server/append.js';
 import { runtime } from '../src/lib/server/runtime.js';
@@ -383,8 +384,11 @@ export default async function handler(req: Req, res: Res) {
             if (last && last[0] >= session) continue;
             bars.push(bar);
           }
-          data[sym] = { ...meta, bars };
-          const last = bars[bars.length - 1];
+          // Normalise corporate actions in the appended sessions so the
+          // index history stays on one price scale.
+          const adjusted = adjustTuples(bars);
+          data[sym] = { ...meta, bars: adjusted };
+          const last = adjusted[adjusted.length - 1];
           if (last && last[0] === newest) covered += 1;
         }
         const updated = {

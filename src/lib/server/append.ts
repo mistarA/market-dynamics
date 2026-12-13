@@ -1,4 +1,5 @@
 import { versionFor } from '../buildSnapshot.js';
+import { adjustTuples } from '../adjust.js';
 import { analyse, applyRelativeStrength, tuplesToBars } from '../rank.js';
 import { istMarketState } from '../date.js';
 import type { AnalysisContext, Row, Snapshot, SnapshotSymbol } from '../types.js';
@@ -106,8 +107,11 @@ export async function appendFromBhavcopy(
       if (last && last[0] >= session) continue;
       bars.push(bar);
     }
-    symbols[ticker] = { ...meta, bars };
-    const last = bars[bars.length - 1];
+    // A split or bonus in the appended sessions leaves a jump in the raw
+    // history; rescale it here so the published series stays continuous.
+    const adjusted = adjustTuples(bars);
+    symbols[ticker] = { ...meta, bars: adjusted };
+    const last = adjusted[adjusted.length - 1];
     if (last && last[0] === newest) covered += 1;
   }
 

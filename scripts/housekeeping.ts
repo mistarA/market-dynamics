@@ -49,6 +49,7 @@ import { resolve } from 'node:path';
 import { put } from '@vercel/blob';
 import { fetchCatalogue, fetchConstituents } from '../src/lib/sources/indices.js';
 import { resolveSymbol } from '../src/lib/sources/charting.js';
+import { adjustTuples } from '../src/lib/adjust.js';
 import { readBhavcopyDay, sessionLabels } from '../src/lib/server/bhavcopy.js';
 import { runtime } from '../src/lib/server/runtime.js';
 import { readCoreSnapshot, readScripcodes, writeScripcodes } from '../src/lib/server/state.js';
@@ -151,13 +152,16 @@ async function backfillOne(indexKey: string, dryRun: boolean) {
       if (b) bars.push(b);
     }
     if (bars.length === 0) continue;
+    // Rescale the raw bhavcopy history for splits and bonuses before it is
+    // stored, so every dataset shares one continuous price scale.
+    const adjusted = adjustTuples(bars);
     data[sym] = {
       name: meta[sym]?.name ?? sym,
       industry: '—',
       scripcode: meta[sym]?.scripcode ?? '',
       type: 'Equity',
-      bars,
-      listedFrom: bars[0][0],
+      bars: adjusted,
+      listedFrom: adjusted[0][0],
     };
   }
   console.log(`symbols with bars ${Object.keys(data).length} / ${symbols.length}`);

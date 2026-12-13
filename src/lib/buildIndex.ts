@@ -1,4 +1,5 @@
 import { fetchConstituents } from './sources/indices.js';
+import { adjustTuples } from './adjust.js';
 import { fetchSymbols, type ScripcodeMap, type SymbolReport } from './symbols.js';
 import { analyse, applyRelativeStrength, tuplesToBars } from './rank.js';
 import { createCooldown, sleep } from './concurrency.js';
@@ -124,6 +125,11 @@ export async function buildIndexDataset(
       data[symbol] = old;
       carried += 1;
     }
+  }
+
+  // Normalise carried series that predate the corporate-action adjustment.
+  for (const [symbol, meta] of Object.entries(data)) {
+    data[symbol] = { ...meta, bars: adjustTuples(meta.bars) };
   }
 
   // Precompute the default table view so the client renders without compute.
