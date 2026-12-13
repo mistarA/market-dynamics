@@ -727,6 +727,10 @@ function MobileRows({
         const isSelected = selected === row.symbol;
         const insufficient = row.status === 'insufficient';
         const trend = rsTrend(row);
+        const stop = stopDistance(row);
+        const cmpAboveStop = stop
+          ? (row.direction === 'bullish') !== stop.breached
+          : false;
         return (
           <li
             key={row.symbol}
@@ -811,6 +815,27 @@ function MobileRows({
                           <b className={`num ${sinceClass(row)}`}>
                             {pctText(row.sincePct)}
                           </b>
+                        </span>
+                      )}
+                      {stop && (
+                        <span
+                          className={`mcard__stop${
+                            stop.breached ? ' is-breached' : ''
+                          }`}
+                          title={`CMP is ${Math.abs(stop.pct).toFixed(
+                            1,
+                          )}% ${cmpAboveStop ? 'above' : 'below'} the MSS stop at ${formatPrice(
+                            stop.level,
+                          )}${
+                            row.stopDate
+                              ? ` (set ${formatDateShort(row.stopDate)})`
+                              : ''
+                          }`}
+                        >
+                          SL <b className="num">{formatPrice(stop.level)}</b>
+                          {' · '}
+                          {Math.abs(stop.pct).toFixed(1)}%{' '}
+                          {stop.breached ? 'past' : 'away'}
                         </span>
                       )}
                       {row.rsRating !== null && (

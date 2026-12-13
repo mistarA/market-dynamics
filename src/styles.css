@@ -3442,6 +3442,11 @@ input[type='search']::placeholder {
     color: var(--text-soft);
   }
 
+  .mcard__stop.is-breached,
+  .mcard__stop.is-breached b {
+    color: var(--down);
+  }
+
   /* RS keeps its tint on the card, where the number sits inline. */
   .mcard__rs .rs__trend {
     margin-left: 2px;
