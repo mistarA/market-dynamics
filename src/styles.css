@@ -1065,14 +1065,6 @@ input[type='search']::placeholder {
   gap: 3px;
 }
 
-.mcard__stage-label {
-  margin-right: 2px;
-  font-size: 9px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted-2);
-}
-
 .drawer__stage {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -3428,22 +3420,65 @@ input[type='search']::placeholder {
     color: var(--muted-2);
   }
 
-  .mcard__meta {
+  /* Trade levels and regime read as two themed blocks, not one run-on. */
+  .mcard__levels,
+  .mcard__regime {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 14px;
+    align-items: flex-start;
+    gap: 6px 18px;
     font-family: var(--mono);
     font-size: 10.5px;
     color: var(--muted-2);
   }
 
-  .mcard__meta b {
-    font-weight: 500;
-    color: var(--text-soft);
+  .mcard__regime {
+    padding-top: 7px;
+    border-top: 1px solid var(--line);
   }
 
-  .mcard__stop.is-breached,
-  .mcard__stop.is-breached b {
+  .mcard__level {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .mcard__level-value {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 3px;
+  }
+
+  .mcard__level-label {
+    font-family: var(--sans);
+    font-size: 8.5px;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--muted-2);
+  }
+
+  .mcard__level b,
+  .mcard__regime b {
+    font-weight: 500;
+    color: var(--text-soft);
+    white-space: nowrap;
+  }
+
+  .mcard__level-sub {
+    font-size: 9.5px;
+    color: var(--muted-2);
+    white-space: nowrap;
+  }
+
+  .mcard__stop b {
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .mcard__stop.is-breached b,
+  .mcard__stop.is-breached .mcard__level-sub {
     color: var(--down);
   }
 

@@ -803,23 +803,10 @@ function MobileRows({
                         {formatDateShort(row.eventDate)}
                       </span>
                     </div>
-                    <div className="mcard__meta">
-                      {row.level !== null && (
-                        <span>
-                          broke <b className="num">{formatPrice(row.level)}</b>
-                        </span>
-                      )}
-                      {row.sincePct !== null && (
-                        <span>
-                          since{' '}
-                          <b className={`num ${sinceClass(row)}`}>
-                            {pctText(row.sincePct)}
-                          </b>
-                        </span>
-                      )}
+                    <div className="mcard__levels">
                       {stop && (
                         <span
-                          className={`mcard__stop${
+                          className={`mcard__level mcard__stop${
                             stop.breached ? ' is-breached' : ''
                           }`}
                           title={`CMP is ${Math.abs(stop.pct).toFixed(
@@ -832,37 +819,60 @@ function MobileRows({
                               : ''
                           }`}
                         >
-                          SL <b className="num">{formatPrice(stop.level)}</b>
-                          {' · '}
-                          {Math.abs(stop.pct).toFixed(1)}%{' '}
-                          {stop.breached ? 'past' : 'away'}
+                          <span className="mcard__level-label">Stop</span>
+                          <b className="num">{formatPrice(stop.level)}</b>
+                          <span className="mcard__level-sub">
+                            {Math.abs(stop.pct).toFixed(1)}%{' '}
+                            {stop.breached ? 'past' : 'away'}
+                          </span>
                         </span>
                       )}
+                      {row.level !== null && (
+                        <span className="mcard__level">
+                          <span className="mcard__level-label">Broke</span>
+                          <b className="num">{formatPrice(row.level)}</b>
+                        </span>
+                      )}
+                      {row.sincePct !== null && (
+                        <span className="mcard__level">
+                          <span className="mcard__level-label">Since</span>
+                          <b className={`num ${sinceClass(row)}`}>
+                            {pctText(row.sincePct)}
+                          </b>
+                        </span>
+                      )}
+                    </div>
+                    <div className="mcard__regime">
                       {row.rsRating !== null && (
                         <span
-                          className={`mcard__rs ${rsClass(row.rsRating)}`}
+                          className={`mcard__level mcard__rs ${rsClass(row.rsRating)}`}
                           title={rsTitle(row)}
                         >
-                          RS <b className="num">{row.rsRating}</b>
-                          {trend && (
-                            <span
-                              className={`rs__trend rs__trend--${trend.direction}`}
-                              aria-hidden="true"
-                            >
-                              {trend.label}
-                            </span>
-                          )}
+                          <span className="mcard__level-label">RS</span>
+                          <span className="mcard__level-value">
+                            <b className="num">{row.rsRating}</b>
+                            {trend && (
+                              <span
+                                className={`rs__trend rs__trend--${trend.direction}`}
+                                aria-hidden="true"
+                              >
+                                {trend.label}
+                              </span>
+                            )}
+                          </span>
                         </span>
                       )}
                       {row.stage !== null && (
                         <span
-                          className={`mcard__stage stage--${row.stage.current}`}
+                          className={`mcard__level mcard__stage stage--${row.stage.current}`}
                           title={stageTitle(row.stage, row.direction)}
                         >
-                          <span className="mcard__stage-label">Stage</span>
-                          <b className="stage__now">
-                            {STAGE_NAMES[row.stage.current]}
-                          </b>
+                          <span className="mcard__level-label">Stage</span>
+                          <span className="mcard__level-value">
+                            <b className="stage__now">
+                              {STAGE_NAMES[row.stage.current]}
+                            </b>
+                          </span>
                         </span>
                       )}
                     </div>
