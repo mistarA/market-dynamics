@@ -292,7 +292,31 @@ export type SortKey =
   | 'close'
   | 'rs'
   | 'stage'
-  | 'direction';
+  | 'direction'
+  | 'stop';
+
+/**
+ * Active stop for the current structure: support in an uptrend, resistance in
+ * a downtrend. `pct` is the distance from the close as a percentage of the
+ * close; positive means price still has room, negative means it is beyond.
+ */
+export function activeStop(
+  row: Row,
+): { level: number; pct: number; breached: boolean } | null {
+  if (row.trend === 0 || !(row.close > 0)) return null;
+  const level = row.trend === -1 ? row.activeHigh : row.activeLow;
+  if (level === null || !(level > 0)) return null;
+  const pct =
+    row.trend === -1
+      ? ((level - row.close) / row.close) * 100
+      : ((row.close - level) / row.close) * 100;
+  return { level, pct, breached: pct < 0 };
+}
+
+/** Just the stop distance, for sorting. */
+export function distanceToStop(row: Row): number | null {
+  return activeStop(row)?.pct ?? null;
+}
 
 export function sortRows(rows: Row[], key: SortKey, direction: 'asc' | 'desc'): Row[] {
   const factor = direction === 'asc' ? 1 : -1;
@@ -305,6 +329,14 @@ export function sortRows(rows: Row[], key: SortKey, direction: 'asc' | 'desc'): 
       const rank = (r: Row) =>
         r.direction === 'bullish' ? 1 : r.direction === 'bearish' ? -1 : 0;
       return (rank(a) - rank(b)) * factor || a.symbol.localeCompare(b.symbol);
+    }
+    if (key === 'stop') {
+      const aVal = distanceToStop(a);
+      const bVal = distanceToStop(b);
+      if (aVal === null && bVal === null) return a.symbol.localeCompare(b.symbol);
+      if (aVal === null) return 1;
+      if (bVal === null) return -1;
+      return (aVal - bVal) * factor || a.symbol.localeCompare(b.symbol);
     }
     if (key === 'recent') {
       // Symbols without a confirmed shift always stay at the bottom.

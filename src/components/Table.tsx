@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { cleanIndustry, formatPrice } from '../lib/format';
 import { formatDateShort } from '../lib/date';
-import type { SortKey } from '../lib/rank';
+import { activeStop, type SortKey } from '../lib/rank';
 import { STAGE_HINT, STAGE_NAMES, stageAge, stageRead } from '../lib/stage';
 import type {
   DeliveryInfo,
@@ -104,14 +104,7 @@ function stageTitle(stage: StageInfo, direction: Direction | null): string {
 function stopDistance(
   row: Row,
 ): { level: number; pct: number; breached: boolean } | null {
-  if (row.trend === 0 || !(row.close > 0)) return null;
-  const level = row.trend === -1 ? row.activeHigh : row.activeLow;
-  if (level === null || !(level > 0)) return null;
-  const pct =
-    row.trend === -1
-      ? ((level - row.close) / row.close) * 100
-      : ((row.close - level) / row.close) * 100;
-  return { level, pct, breached: pct < 0 };
+  return activeStop(row);
 }
 
 function rsTitle(row: Row): string {

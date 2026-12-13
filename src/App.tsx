@@ -117,6 +117,7 @@ const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: 'symbol', label: 'Symbol A–Z' },
   { key: 'change', label: 'Day change' },
   { key: 'since', label: 'Move since shift' },
+  { key: 'stop', label: 'Distance to stop' },
   { key: 'rs', label: 'Relative strength' },
   { key: 'stage', label: 'Stage' },
   { key: 'direction', label: 'Direction' },
@@ -130,6 +131,7 @@ const SORT_SHORT: Record<SortKey, string> = {
   rs: 'RS',
   stage: 'Stage',
   direction: 'Dir',
+  stop: 'SL',
 };
 const TIMEFRAME_SHORT: Record<Timeframe, string> = {
   day: 'Daily',
@@ -852,14 +854,14 @@ export default function App() {
     setSort((current) =>
       current.key === key
         ? { key, dir: current.dir === 'asc' ? 'desc' : 'asc' }
-        : { key, dir: key === 'symbol' || key === 'recent' ? 'asc' : 'desc' },
+        : { key, dir: key === 'symbol' || key === 'recent' || key === 'stop' ? 'asc' : 'desc' },
     );
   };
 
   const handleSortSelect = (key: SortKey) => {
     setSort({
       key,
-      dir: key === 'symbol' || key === 'recent' ? 'asc' : 'desc',
+      dir: key === 'symbol' || key === 'recent' || key === 'stop' ? 'asc' : 'desc',
     });
   };
 
