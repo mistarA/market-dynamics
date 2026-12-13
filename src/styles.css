@@ -1066,21 +1066,27 @@ input[type='search']::placeholder {
   gap: 2px;
 }
 
-.stage__now {
-  font-size: 11.5px;
-  line-height: 1.1;
+/* Stage label as a tinted pill, tinted by the stage colour. */
+.stage-pill {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid
+    color-mix(in srgb, var(--stage-color, var(--muted)) 32%, transparent);
+  border-radius: 999px;
+  background: color-mix(
+    in srgb,
+    var(--stage-color, var(--muted)) 12%,
+    transparent
+  );
+  color: var(--stage-color, var(--muted));
+  font-size: 10px;
   font-weight: 500;
-  letter-spacing: 0.01em;
-}
-
-.stage-tip__now b,
-.drawer__stage b {
-  color: var(--stage-color, inherit);
-  font-weight: 600;
-}
-
-.stage__now {
-  color: var(--stage-color, inherit);
+  line-height: 1.35;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .drawer__stage {
@@ -1251,9 +1257,9 @@ input[type='search']::placeholder {
   color: var(--muted);
 }
 
-.stage-tip__now b {
-  font-size: 13px;
-  letter-spacing: 0;
+.stage-tip__now .stage-pill {
+  font-size: 11px;
+  padding: 3px 10px;
 }
 
 .stage-tip__read {
@@ -3553,6 +3559,11 @@ input[type='search']::placeholder {
 
   .mcard__cell--stage .mcard__cell-line {
     justify-content: space-between;
+  }
+
+  .mcard__cell--stage .stage-pill {
+    font-size: 11px;
+    padding: 3px 10px;
   }
 
   .mcard__trend {

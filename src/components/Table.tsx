@@ -586,9 +586,9 @@ export function Table({
                       }}
                       onMouseLeave={() => setStageTip(null)}
                     >
-                      <b className="stage__now">
+                      <span className="stage-pill">
                         {STAGE_NAMES[row.stage.current]}
-                      </b>
+                      </span>
                       <span className="stage__meta">
                         {stageAge(row.stage.sessions)} •{' '}
                         {row.stage.distancePct >= 0 ? 'above' : 'below'} 150D
@@ -760,9 +760,9 @@ export function Table({
           <span>Weinstein stage</span>
         </div>
         <div className="stage-tip__now">
-          <b className={`stage--${stageTip.row.stage.current}`}>
+          <span className={`stage-pill stage--${stageTip.row.stage.current}`}>
             {STAGE_NAMES[stageTip.row.stage.current]}
-          </b>
+          </span>
           <span>{stageAge(stageTip.row.stage.sessions)} in this stage</span>
         </div>
         <div className="rs-tip__rows">
@@ -1031,7 +1031,7 @@ function MobileRows({
                         >
                           <span className="mcard__cell-label">Stage</span>
                           <span className="mcard__cell-line">
-                            <span className="mcard__cell-value stage__now">
+                            <span className="stage-pill">
                               {STAGE_NAMES[row.stage.current]}
                             </span>
                             <span className="mcard__stage-pill num">

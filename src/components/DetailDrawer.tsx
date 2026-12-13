@@ -636,10 +636,9 @@ export function DetailDrawer({
                 <>
                   <span className="dot" />
                   <span className="drawer__stage">
-                    Stage ·{' '}
-                    <b className={`stage--${row.stage.current}`}>
+                    <span className={`stage-pill stage--${row.stage.current}`}>
                       {STAGE_NAMES[row.stage.current]}
-                    </b>{' '}
+                    </span>{' '}
                     · {stageAge(row.stage.sessions)}
                   </span>
                 </>
