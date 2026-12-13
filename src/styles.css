@@ -1059,12 +1059,6 @@ input[type='search']::placeholder {
   font-weight: 600;
 }
 
-.mcard__stage {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 3px;
-}
-
 .drawer__stage {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -3371,14 +3365,26 @@ input[type='search']::placeholder {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
     min-width: 0;
   }
 
-  .mcard__top {
+  .mcard__head {
     display: flex;
-    align-items: baseline;
-    gap: 8px;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .mcard__id {
+    min-width: 0;
+  }
+
+  .mcard__title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
   }
 
   .mcard__symbol {
@@ -3386,24 +3392,52 @@ input[type='search']::placeholder {
     align-items: center;
     gap: 6px;
     min-width: 0;
-    font-size: 14.5px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
+  .pill__dot {
+    width: 5px;
+    height: 5px;
+    margin-right: 4px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .mcard__subline {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 3px;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mcard__quote {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+  }
+
   .mcard__price {
-    margin-left: auto;
-    font-size: 13px;
-    font-weight: 500;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.15;
   }
 
   .mcard__chg {
-    min-width: 62px;
-    font-size: 12px;
-    text-align: right;
+    font-size: 11px;
+    font-weight: 600;
   }
 
   .mcard__mid {
@@ -3413,45 +3447,27 @@ input[type='search']::placeholder {
     min-height: 20px;
   }
 
-  .mcard__date {
-    margin-left: auto;
-    font-family: var(--mono);
-    font-size: 10.5px;
-    color: var(--muted-2);
-  }
-
-  /* Trade levels and regime read as two themed blocks, not one run-on. */
-  .mcard__levels,
-  .mcard__regime {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 6px 18px;
-    font-family: var(--mono);
-    font-size: 10.5px;
-    color: var(--muted-2);
-  }
-
-  .mcard__regime {
-    padding-top: 7px;
+  /* Trade setup and regime: one shared 3-column track, divided by hairlines. */
+  .mcard__grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    padding-top: 10px;
     border-top: 1px solid var(--line);
   }
 
-  .mcard__level {
+  .mcard__cell {
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    gap: 2px;
     min-width: 0;
   }
 
-  .mcard__level-value {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 3px;
+  .mcard__cell--stage {
+    grid-column: span 2;
   }
 
-  .mcard__level-label {
-    font-family: var(--sans);
+  .mcard__cell-label {
     font-size: 8.5px;
     font-weight: 600;
     letter-spacing: 0.09em;
@@ -3459,44 +3475,74 @@ input[type='search']::placeholder {
     color: var(--muted-2);
   }
 
-  .mcard__level b,
-  .mcard__regime b {
-    font-weight: 500;
-    color: var(--text-soft);
+  .mcard__cell-value {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
     white-space: nowrap;
   }
 
-  .mcard__level-sub {
+  .mcard__cell-sub {
+    font-family: var(--mono);
     font-size: 9.5px;
     color: var(--muted-2);
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .mcard__stop b {
-    font-weight: 600;
-    color: var(--text);
+  .mcard__cell-line {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
   }
 
-  .mcard__stop.is-breached b,
-  .mcard__stop.is-breached .mcard__level-sub {
+  .mcard__trend {
+    display: inline-grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    font-size: 8px;
+    font-weight: 700;
+  }
+
+  .mcard__trend--up {
+    color: var(--up);
+    background: var(--up-soft);
+  }
+
+  .mcard__trend--down {
+    color: var(--down);
+    background: var(--down-soft);
+  }
+
+  .mcard__stage-pill {
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-family: var(--sans);
+    font-size: 9px;
+    color: var(--muted);
+    background: var(--wash);
+    white-space: nowrap;
+  }
+
+  .mcard__stop.is-breached .mcard__cell-value,
+  .mcard__stop.is-breached .mcard__cell-sub {
     color: var(--down);
   }
 
-  /* RS keeps its tint on the card, where the number sits inline. */
-  .mcard__rs .rs__trend {
-    margin-left: 2px;
-    font-size: 8px;
-  }
-
-  .mcard__rs.rs--strong b {
+  .mcard__rs.rs--strong .mcard__cell-value {
     color: var(--up);
   }
 
-  .mcard__rs.rs--weak b {
+  .mcard__rs.rs--weak .mcard__cell-value {
     color: var(--down);
   }
 
-  .mcard__rs.rs--mid b {
+  .mcard__rs.rs--mid .mcard__cell-value {
     color: var(--text-soft);
   }
 

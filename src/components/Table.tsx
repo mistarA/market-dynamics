@@ -755,29 +755,58 @@ function MobileRows({
           >
             <div className="mcard__main">
               <div className="mcard__body">
-                <div className="mcard__top">
-                  <span className="mcard__symbol">
-                    {row.symbol}
-                    {row.status === 'stale' && (
-                      <span className="badge badge--stale">stale</span>
-                    )}
-                  </span>
-                  <span className="mcard__price num">
-                    {formatPrice(row.close)}
-                  </span>
-                  <span
-                    className={`mcard__chg num ${
-                      row.changePct === null
-                        ? 'flat'
-                        : row.changePct > 0
-                          ? 'up'
-                          : row.changePct < 0
-                            ? 'down'
-                            : 'flat'
-                    }`}
-                  >
-                    {pctText(row.changePct)}
-                  </span>
+                <div className="mcard__head">
+                  <div className="mcard__id">
+                    <div className="mcard__title">
+                      <span className="mcard__symbol">
+                        {row.symbol}
+                        {row.status === 'stale' && (
+                          <span className="badge badge--stale">stale</span>
+                        )}
+                      </span>
+                      {row.direction ? (
+                        <span className={`pill pill--${row.direction}`}>
+                          <span className="pill__dot" aria-hidden="true" />
+                          {row.direction === 'bullish' ? 'Bullish' : 'Bearish'}
+                        </span>
+                      ) : (
+                        <span className="badge badge--muted">No shift</span>
+                      )}
+                    </div>
+                    <div className="mcard__subline">
+                      <span>
+                        {row.barsSince === null
+                          ? 'No confirmed shift'
+                          : row.barsSince === 0
+                            ? 'Breakout this bar'
+                            : `Breakout ${ageText(row.barsSince)}`}
+                      </span>
+                      {row.eventDate && (
+                        <>
+                          <span aria-hidden="true">•</span>
+                          <span>{formatDateShort(row.eventDate)}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <div className="mcard__quote">
+                    <span className="mcard__price num">
+                      {formatPrice(row.close)}
+                    </span>
+                    <span
+                      className={`mcard__chg num ${
+                        row.changePct === null
+                          ? 'flat'
+                          : row.changePct > 0
+                            ? 'up'
+                            : row.changePct < 0
+                              ? 'down'
+                              : 'flat'
+                      }`}
+                    >
+                      {pctText(row.changePct)}
+                    </span>
+                  </div>
                 </div>
 
                 {insufficient ? (
@@ -788,25 +817,10 @@ function MobileRows({
                   </div>
                 ) : (
                   <>
-                    <div className="mcard__mid">
-                      {row.direction ? (
-                        <span className={`pill pill--${row.direction}`}>
-                          {row.direction === 'bullish' ? 'Bullish' : 'Bearish'}
-                        </span>
-                      ) : (
-                        <span className="badge badge--muted">No shift</span>
-                      )}
-                      <span className={ageClass(row.barsSince)}>
-                        {ageText(row.barsSince)}
-                      </span>
-                      <span className="mcard__date">
-                        {formatDateShort(row.eventDate)}
-                      </span>
-                    </div>
-                    <div className="mcard__levels">
+                    <div className="mcard__grid">
                       {stop && (
-                        <span
-                          className={`mcard__level mcard__stop${
+                        <div
+                          className={`mcard__cell mcard__stop${
                             stop.breached ? ' is-breached' : ''
                           }`}
                           title={`CMP is ${Math.abs(stop.pct).toFixed(
@@ -819,61 +833,77 @@ function MobileRows({
                               : ''
                           }`}
                         >
-                          <span className="mcard__level-label">Stop</span>
-                          <b className="num">{formatPrice(stop.level)}</b>
-                          <span className="mcard__level-sub">
+                          <span className="mcard__cell-label">Stop</span>
+                          <span className="mcard__cell-value num">
+                            {formatPrice(stop.level)}
+                          </span>
+                          <span className="mcard__cell-sub">
                             {Math.abs(stop.pct).toFixed(1)}%{' '}
                             {stop.breached ? 'past' : 'away'}
                           </span>
-                        </span>
+                        </div>
                       )}
                       {row.level !== null && (
-                        <span className="mcard__level">
-                          <span className="mcard__level-label">Broke</span>
-                          <b className="num">{formatPrice(row.level)}</b>
-                        </span>
+                        <div className="mcard__cell">
+                          <span className="mcard__cell-label">Broke</span>
+                          <span className="mcard__cell-value num">
+                            {formatPrice(row.level)}
+                          </span>
+                          <span className="mcard__cell-sub">Pivot level</span>
+                        </div>
                       )}
                       {row.sincePct !== null && (
-                        <span className="mcard__level">
-                          <span className="mcard__level-label">Since</span>
-                          <b className={`num ${sinceClass(row)}`}>
+                        <div className="mcard__cell">
+                          <span className="mcard__cell-label">Since</span>
+                          <span
+                            className={`mcard__cell-value num ${sinceClass(row)}`}
+                          >
                             {pctText(row.sincePct)}
-                          </b>
-                        </span>
+                          </span>
+                          <span className="mcard__cell-sub">
+                            {row.sincePct >= 0 ? 'Gain' : 'Drop'} from pivot
+                          </span>
+                        </div>
                       )}
                     </div>
-                    <div className="mcard__regime">
+
+                    <div className="mcard__grid mcard__grid--regime">
                       {row.rsRating !== null && (
-                        <span
-                          className={`mcard__level mcard__rs ${rsClass(row.rsRating)}`}
+                        <div
+                          className={`mcard__cell mcard__rs ${rsClass(row.rsRating)}`}
                           title={rsTitle(row)}
                         >
-                          <span className="mcard__level-label">RS</span>
-                          <span className="mcard__level-value">
-                            <b className="num">{row.rsRating}</b>
+                          <span className="mcard__cell-label">RS rating</span>
+                          <span className="mcard__cell-line">
+                            <span className="mcard__cell-value num">
+                              {row.rsRating}
+                            </span>
                             {trend && (
                               <span
-                                className={`rs__trend rs__trend--${trend.direction}`}
+                                className={`mcard__trend mcard__trend--${trend.direction}`}
                                 aria-hidden="true"
                               >
                                 {trend.label}
                               </span>
                             )}
                           </span>
-                        </span>
+                        </div>
                       )}
                       {row.stage !== null && (
-                        <span
-                          className={`mcard__level mcard__stage stage--${row.stage.current}`}
+                        <div
+                          className={`mcard__cell mcard__cell--stage stage--${row.stage.current}`}
                           title={stageTitle(row.stage, row.direction)}
                         >
-                          <span className="mcard__level-label">Stage</span>
-                          <span className="mcard__level-value">
-                            <b className="stage__now">
+                          <span className="mcard__cell-label">Stage</span>
+                          <span className="mcard__cell-line">
+                            <span className="mcard__cell-value stage__now">
                               {STAGE_NAMES[row.stage.current]}
-                            </b>
+                            </span>
+                            <span className="mcard__stage-pill num">
+                              {stageAge(row.stage.sessions)}
+                            </span>
                           </span>
-                        </span>
+                        </div>
                       )}
                     </div>
                   </>
