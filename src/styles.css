@@ -1011,8 +1011,8 @@ input[type='search']::placeholder {
 }
 
 .col-stock {
-  width: 176px;
-  min-width: 176px;
+  width: 196px;
+  min-width: 196px;
 }
 
 .col-since {
@@ -3371,7 +3371,7 @@ input[type='search']::placeholder {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 16px 16px 14px;
+    padding: 16px 18px 15px;
   }
 
   .mcard__main:active {
@@ -3401,7 +3401,7 @@ input[type='search']::placeholder {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 5px;
+    gap: 8px;
   }
 
   .mcard__title .pill {
@@ -3434,8 +3434,8 @@ input[type='search']::placeholder {
   .mcard__subline {
     display: flex;
     align-items: center;
-    gap: 4px;
-    margin-top: 4px;
+    gap: 5px;
+    margin-top: 5px;
     font-family: var(--mono);
     font-size: 11px;
     color: var(--muted-2);
@@ -3481,8 +3481,8 @@ input[type='search']::placeholder {
   .mcard__grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
-    padding-top: 14px;
+    gap: 14px;
+    padding-top: 16px;
     border-top: 1px solid var(--line);
   }
 
@@ -3963,14 +3963,14 @@ input[type='search']::placeholder {
 .rstock {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
 }
 
 .rstock__line {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
