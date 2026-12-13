@@ -963,22 +963,22 @@ input[type='search']::placeholder {
 
 .grid tbody td {
   padding: 9px 10px;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
+  border-top: 1px solid color-mix(in srgb, var(--line) 78%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 78%, transparent);
   background: var(--bg-soft);
   vertical-align: middle;
 }
 
 .grid tbody td:first-child {
   padding-left: 14px;
-  border-left: 1px solid var(--line);
-  border-radius: 12px 0 0 12px;
+  border-left: 1px solid color-mix(in srgb, var(--line) 78%, transparent);
+  border-radius: 10px 0 0 10px;
 }
 
 .grid tbody td:last-child {
   padding-right: 14px;
-  border-right: 1px solid var(--line);
-  border-radius: 0 12px 12px 0;
+  border-right: 1px solid color-mix(in srgb, var(--line) 78%, transparent);
+  border-radius: 0 10px 10px 0;
 }
 
 .grid tbody tr {
@@ -2088,9 +2088,6 @@ input[type='search']::placeholder {
 /* ------------------------------------------------------------- responsive */
 
 @media (max-width: 1180px) {
-  .col-flow--part {
-    display: none;
-  }
   .statline > span:nth-child(n + 4) {
     display: none;
   }
@@ -3361,8 +3358,8 @@ input[type='search']::placeholder {
   .mcard {
     display: block;
     padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 16px;
+    border: 1px solid color-mix(in srgb, var(--line) 78%, transparent);
+    border-radius: 14px;
     background: var(--bg-soft);
     overflow: hidden;
     cursor: pointer;
@@ -4307,7 +4304,7 @@ input[type='search']::placeholder {
 
 /* Delivery and volume share one column, stacked so both stay readable. */
 .col-flow {
-  width: 122px;
+  width: 136px;
   white-space: nowrap;
 }
 
@@ -4338,17 +4335,27 @@ input[type='search']::placeholder {
 }
 
 .col-flow .delivery__value {
-  font-size: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
 }
 
 .col-flow .delivery__spark {
-  width: 52px;
-  height: 15px;
+  width: 64px;
+  height: 18px;
 }
 
 .col-flow .volume__spark {
-  width: 56px;
-  height: 15px;
+  width: 66px;
+  height: 18px;
+}
+
+/* Latest session against its own average, so the bars have a readable scale. */
+.flow__ratio {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 /* The 52-week bar takes the space the long sparkline used to hold. */

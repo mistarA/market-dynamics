@@ -287,10 +287,12 @@ export function Table({
               Price{sortIndicator(sort, 'close')}
             </th>
             <th
-              className="col-structure"
-              title="Frozen stop from the last MSS shift: the swing low for a bullish shift, the swing high for a bearish shift. The percentage is the current CMP’s distance from it."
+              className="col-structure sortable"
+              onClick={() => onSort('stop')}
+              aria-sort={sort.key === 'stop' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+              title="Frozen stop from the last MSS shift: the swing low for a bullish shift, the swing high for a bearish shift. The percentage is the current CMP’s distance from it. Click to sort by distance to the stop."
             >
-              Stop
+              Stop{sortIndicator(sort, 'stop')}
             </th>
             <th className="col-break num">Broke</th>
             <th
@@ -338,6 +340,14 @@ export function Table({
             const cmpAboveStop = stop
               ? (row.direction === 'bullish') !== stop.breached
               : false;
+            const volAvg = row.volumeSpark.length
+              ? row.volumeSpark.reduce((sum, value) => sum + value, 0) /
+                row.volumeSpark.length
+              : 0;
+            const volRatio =
+              volAvg > 0
+                ? row.volumeSpark[row.volumeSpark.length - 1] / volAvg
+                : null;
             return (
               <tr
                 key={row.symbol}
@@ -601,6 +611,11 @@ export function Table({
                         values={row.volumeSpark}
                         timeframe={row.timeframe}
                       />
+                      {volRatio !== null && (
+                        <span className="flow__ratio num">
+                          {volRatio.toFixed(1)}× avg
+                        </span>
+                      )}
                     </div>
                   </div>
                 </td>
