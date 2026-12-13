@@ -3,13 +3,14 @@ import type { Bar, Direction, Stage, StageInfo } from './types';
 /**
  * Weinstein stage analysis on daily bars.
  *
- *   S1 base         price around a flattening 150-day line after a decline
- *   S2 advance      price above a rising 150-day line
- *   S3 distribution price loses the line while it is still flat or rising
- *   S4 decline      price below a falling 150-day line
+ *   basing        price around a flattening 150-day line after a decline
+ *   advancing     price above a rising 150-day line
+ *   topping       price loses the line while it is still flat or rising
+ *   declining     price below a falling 150-day line
  *
  * The prior stage decides the ambiguous band around the line, which is what
- * gives a top real time in S3 instead of jumping from S2 to S4 in one print.
+ * gives a top real time in topping instead of jumping from advancing to
+ * declining in one print.
  * A stage is only committed after a few bars of agreement, so a single close
  * through the line cannot relabel a stock.
  */
@@ -40,8 +41,8 @@ export const STAGE_NAMES: Record<Stage, string> = {
 
 /** What the stage means for a position, independent of the MSS trigger. */
 export const STAGE_HINT: Record<Stage, string> = {
-  1: 'No primary trend: price is working around a flat 150-day line after a decline. Wait for S2 to confirm demand, or S4 if the base gives way.',
-  2: 'Price is above a rising 150-day line. Pullbacks into it are demand; a bearish MSS inside Stage 2 is usually a pullback, not a short.',
+  1: 'No primary trend: price is working around a flat 150-day line after a decline. Wait for the advancing stage to confirm demand, or a decline if the base gives way.',
+  2: 'Price is above a rising 150-day line. Pullbacks into it are demand; a bearish MSS inside an advance is usually a pullback, not a short.',
   3: 'The advance has stalled and price has lost the 150-day line while it is still flat or rising. Failed breakouts and bearish MSSs here are the first short candidates; longs should tighten.',
   4: 'Price is below a falling 150-day line. Rallies into it are supply; a bearish MSS here is aligned with the primary trend.',
 };
@@ -157,8 +158,9 @@ export function stageAge(sessions: number): string {
 
 /**
  * The one-line read for a stock: stage regime plus the structure shift it
- * currently carries. This is what keeps a bearish pill honest — a short in S2
- * is counter-trend; the same pill in S4 is with the primary trend.
+ * currently carries. This is what keeps a bearish pill honest — a short while
+ * advancing is counter-trend; the same pill while declining is with the
+ * primary trend.
  */
 export function stageRead(stage: Stage, direction: Direction | null): string {
   if (stage === 2) {

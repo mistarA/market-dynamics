@@ -141,7 +141,7 @@ export type AnalysisContext = {
 
 export type RowStatus = 'ok' | 'insufficient' | 'stale';
 
-/** Weinstein stage: 1 base, 2 advance, 3 distribution, 4 decline. */
+/** Weinstein stage: basing, advancing, topping, declining. */
 export type Stage = 1 | 2 | 3 | 4;
 
 export type StageInfo = {

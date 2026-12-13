@@ -331,7 +331,7 @@ if (key === 'since') {
       return (aVal! - bVal!) * factor || a.symbol.localeCompare(b.symbol);
     }
     if (key === 'stage') {
-      // Numeric order: ascending walks S1 → S4, descending puts markdown first.
+      // Numeric order: ascending walks basing → declining, descending puts markdown first.
       const aVal = a.stage?.current ?? null;
       const bVal = b.stage?.current ?? null;
       if (aVal === null && bVal === null) return a.symbol.localeCompare(b.symbol);

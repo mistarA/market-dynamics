@@ -834,6 +834,10 @@ a {
   background: none;
 }
 
+.segmented--wrap {
+  flex-wrap: wrap;
+}
+
 .segmented button {
   padding: 5px 12px;
   border: 1px solid var(--line);
@@ -1048,12 +1052,6 @@ input[type='search']::placeholder {
   letter-spacing: 0.01em;
 }
 
-.stage__name {
-  font-size: 9.5px;
-  line-height: 1;
-  color: var(--muted-2);
-}
-
 .stage__now,
 .stage-tip__now b,
 .drawer__stage b {
@@ -1072,10 +1070,6 @@ input[type='search']::placeholder {
   font-size: 9px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--muted-2);
-}
-
-.mcard__stage-name {
   color: var(--muted-2);
 }
 
@@ -1235,15 +1229,6 @@ input[type='search']::placeholder {
 
 .stage-tip {
   width: 268px;
-}
-
-.stage-tip__move {
-  display: inline-flex;
-  align-items: baseline;
-  font-size: 12px;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--text-soft);
 }
 
 .stage-tip__now {
@@ -3706,6 +3691,10 @@ input[type='search']::placeholder {
   .sheet__seg {
     display: flex;
     width: 100%;
+  }
+
+  .sheet__seg--wrap {
+    flex-wrap: wrap;
   }
 
   .sheet__seg button {

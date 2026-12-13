@@ -91,7 +91,7 @@ function signed(value: number, digits = 1): string {
 
 /** One sentence behind the number: the score, the index average, the gap. */
 function stageTitle(stage: StageInfo, direction: Direction | null): string {
-  return `Stage ${stage.current} · ${STAGE_NAMES[stage.current]}, ${stageAge(
+  return `Stage · ${STAGE_NAMES[stage.current]}, ${stageAge(
     stage.sessions,
   )}. ${stageRead(stage.current, direction)}`;
 }
@@ -285,7 +285,7 @@ export function Table({
               className="col-stage sortable"
               onClick={() => onSort('stage')}
               aria-sort={sort.key === 'stage' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-              title="Weinstein stage around the 150-day average: 1 base, 2 advance, 3 distribution, 4 decline"
+              title="Weinstein stage around the 150-day average: basing, advancing, topping, declining"
             >
               Stage{sortIndicator(sort, 'stage')}
             </th>
@@ -443,10 +443,9 @@ export function Table({
                       }}
                       onMouseLeave={() => setStageTip(null)}
                     >
-                      <b className="stage__now">S{row.stage.current}</b>
-                      <span className="stage__name">
+                      <b className="stage__now">
                         {STAGE_NAMES[row.stage.current]}
-                      </span>
+                      </b>
                     </span>
                   )}
                 </td>
@@ -633,9 +632,6 @@ export function Table({
       >
         <div className="rs-tip__head">
           <span>Weinstein stage</span>
-          <span className={`stage-tip__move stage--${stageTip.row.stage.current}`}>
-            <b className="stage__now">S{stageTip.row.stage.current}</b>
-          </span>
         </div>
         <div className="stage-tip__now">
           <b className={`stage--${stageTip.row.stage.current}`}>
@@ -808,10 +804,9 @@ function MobileRows({
                           title={stageTitle(row.stage, row.direction)}
                         >
                           <span className="mcard__stage-label">Stage</span>
-                          <b className="stage__now">S{row.stage.current}</b>
-                          <span className="mcard__stage-name">
+                          <b className="stage__now">
                             {STAGE_NAMES[row.stage.current]}
-                          </span>
+                          </b>
                         </span>
                       )}
                     </div>

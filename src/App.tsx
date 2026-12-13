@@ -118,7 +118,7 @@ const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: 'change', label: 'Day change' },
   { key: 'since', label: 'Move since shift' },
   { key: 'rs', label: 'Relative strength' },
-  { key: 'stage', label: 'Stage (1–4)' },
+  { key: 'stage', label: 'Stage' },
   { key: 'direction', label: 'Direction' },
 ];
 const SORT_SHORT: Record<SortKey, string> = {
@@ -1458,7 +1458,7 @@ export default function App() {
                 className="controls__dropdown"
                 label={
                   <>
-                    <span>Filters</span>
+                    <span>Screen</span>
                     <span className="controls__filters-sum" aria-hidden="true">
                       {method === 'fractal' ? 'Fractal' : 'ATR'} ·{' '}
                       {TIMEFRAME_LABEL[timeframe]} · {confirmation} candle
@@ -1495,17 +1495,17 @@ export default function App() {
                 <div className="dropdown__group">
                   <span className="dropdown__label">Stage</span>
                   <div
-                    className="segmented"
+                    className="segmented segmented--wrap"
                     role="group"
                     aria-label="Stage"
                   >
                     {(
                       [
                         ['all', 'All'],
-                        [1, 'S1'],
-                        [2, 'S2'],
-                        [3, 'S3'],
-                        [4, 'S4'],
+                        [1, 'Basing'],
+                        [2, 'Advancing'],
+                        [3, 'Topping'],
+                        [4, 'Declining'],
                       ] as const
                     ).map(([value, label]) => (
                       <button
@@ -1884,7 +1884,7 @@ export default function App() {
                 adds the next meeting once announced); DEL is seven sessions of
                 delivered vs intraday volume; Vol is traded quantity for the
                 selected timeframe. Stage is the 30-week cycle around the 150-day average
-                (1 base, 2 advance, 3 distribution, 4 decline). Hover the cell
+                (basing, advancing, topping, declining). Hover the cell
                 for the stage the stock came from and how long it has held.
               </span>
             </footer>
@@ -2022,7 +2022,7 @@ export default function App() {
           aria-haspopup="dialog"
           aria-expanded={sheet === 'filters'}
         >
-          <span className="dock__label">Filters</span>
+          <span className="dock__label">Screen</span>
           <span className="dock__value">
             {method === 'fractal' ? 'Fractal' : 'ATR'} ·{' '}
             {TIMEFRAME_SHORT[timeframe]} · {confirmation}c
@@ -2056,10 +2056,10 @@ export default function App() {
             className="sheet"
             role="dialog"
             aria-modal="true"
-            aria-label={sheet === 'sort' ? 'Sort' : 'Filters'}
+            aria-label={sheet === 'sort' ? 'Sort' : 'Screen'}
           >
             <header className="sheet__head">
-              <strong>{sheet === 'sort' ? 'Sort by' : 'Filters'}</strong>
+              <strong>{sheet === 'sort' ? 'Sort by' : 'Screen'}</strong>
               <button
                 className="icon-btn"
                 onClick={() => setSheet(null)}
@@ -2148,17 +2148,17 @@ export default function App() {
                 <div className="sheet__group">
                   <span className="sheet__label">Stage</span>
                   <div
-                    className="segmented sheet__seg"
+                    className="segmented sheet__seg sheet__seg--wrap"
                     role="group"
                     aria-label="Stage"
                   >
                     {(
                       [
                         ['all', 'All'],
-                        [1, 'S1'],
-                        [2, 'S2'],
-                        [3, 'S3'],
-                        [4, 'S4'],
+                        [1, 'Basing'],
+                        [2, 'Advancing'],
+                        [3, 'Topping'],
+                        [4, 'Declining'],
                       ] as const
                     ).map(([value, label]) => (
                       <button
