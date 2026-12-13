@@ -110,6 +110,28 @@ function stopDistance(
   return activeStop(row);
 }
 
+/**
+ * Distance from CMP to the nearer 52-week extreme, as a percentage of CMP:
+ * below the high when the high is closer, above the low when the low is.
+ * Replaces printing the raw low/high numbers in every row.
+ */
+function nearest52(row: Row): { pct: number; text: string } | null {
+  const { low52: low, high52: high, close } = row;
+  if (low === null || high === null || !(close > 0) || high <= low) return null;
+  const toHigh = ((high - close) / close) * 100;
+  const toLow = ((close - low) / close) * 100;
+  if (toHigh <= toLow) {
+    return {
+      pct: Math.abs(toHigh),
+      text: `${Math.abs(toHigh).toFixed(1)}% ${close <= high ? 'below high' : 'above high'}`,
+    };
+  }
+  return {
+    pct: Math.abs(toLow),
+    text: `${Math.abs(toLow).toFixed(1)}% ${close >= low ? 'above low' : 'below low'}`,
+  };
+}
+
 function rsTitle(row: Row): string {
   if (row.rsRating === null || row.rsScore === null) {
     return 'Relative strength needs a full year of daily bars';
@@ -318,7 +340,7 @@ export function Table({
             >
               Stage{sortIndicator(sort, 'stage')}
             </th>
-            <th className="col-range" title="Where the close sits inside the 52-week high–low span">
+            <th className="col-range" title="CMP's distance to the nearer 52-week extreme — % below the high or % above the low, whichever is closer. Hover the track for the exact low/high.">
               52W
             </th>
             <th className="col-flow" title="Latest quarterly EPS with its four-quarter trend, and the last result date">
@@ -348,6 +370,7 @@ export function Table({
               volAvg > 0
                 ? row.volumeSpark[row.volumeSpark.length - 1] / volAvg
                 : null;
+            const fiftyTwo = nearest52(row);
             return (
               <tr
                 key={row.symbol}
@@ -435,7 +458,7 @@ export function Table({
                     <div className="mstat">
                       <span className="mstat__label">Stop</span>
                       <span
-                        className={`mstat__value num${stop.breached ? ' down' : ''}`}
+                        className={`mstat__value mstat__value--pct num${stop.breached ? ' down' : ''}`}
                         title={`CMP is ${Math.abs(stop.pct).toFixed(
                           1,
                         )}% ${cmpAboveStop ? 'above' : 'below'} the MSS stop at ${formatPrice(
@@ -446,13 +469,11 @@ export function Table({
                             : ''
                         }`}
                       >
-                        {formatPrice(stop.level)}
-                      </span>
-                      <span
-                        className={`mstat__sub${stop.breached ? ' down' : ''}`}
-                      >
                         {Math.abs(stop.pct).toFixed(1)}%{' '}
                         {stop.breached ? 'past' : 'away'}
+                      </span>
+                      <span className="mstat__sub mstat__sub--level">
+                        at {formatPrice(stop.level)}
                       </span>
                     </div>
                   ) : (
@@ -576,15 +597,26 @@ export function Table({
                   )}
                 </td>
                 <td className="col-range">
-                  <div className="mstat">
-                    <span className="mstat__label">52W range</span>
-                    <RangeBar
-                      low={row.low52}
-                      high={row.high52}
-                      value={row.close}
-                      compact
-                    />
-                  </div>
+                  {fiftyTwo && row.low52 !== null && row.high52 !== null ? (
+                    <div className="mstat">
+                      <span className="mstat__label">52W nearest</span>
+                      <span
+                        className="mstat__value num"
+                        title={`52W low ${formatPrice(row.low52)} · high ${formatPrice(row.high52)} · CMP ${formatPrice(row.close)} — ${fiftyTwo.text} (nearest extreme)`}
+                      >
+                        {fiftyTwo.text}
+                      </span>
+                      <RangeBar
+                        low={row.low52}
+                        high={row.high52}
+                        value={row.close}
+                        compact
+                        showBounds={false}
+                      />
+                    </div>
+                  ) : (
+                    <span className="muted">—</span>
+                  )}
                 </td>
                 <td className="col-flow">
                   <div className="mstat">
@@ -937,12 +969,12 @@ function MobileRows({
                           }`}
                         >
                           <span className="mcard__cell-label">Stop</span>
-                          <span className="mcard__cell-value num">
-                            {formatPrice(stop.level)}
-                          </span>
-                          <span className="mcard__cell-sub">
+                          <span className="mcard__cell-value mcard__stop-pct num">
                             {Math.abs(stop.pct).toFixed(1)}%{' '}
                             {stop.breached ? 'past' : 'away'}
+                          </span>
+                          <span className="mcard__cell-sub">
+                            at {formatPrice(stop.level)}
                           </span>
                         </div>
                       )}
@@ -964,7 +996,7 @@ function MobileRows({
                             {pctText(row.sincePct)}
                           </span>
                           <span className="mcard__cell-sub">
-                            {row.sincePct >= 0 ? 'Gain' : 'Drop'} from pivot
+                            from pivot
                           </span>
                         </div>
                       )}

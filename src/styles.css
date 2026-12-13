@@ -3491,6 +3491,11 @@ input[type='search']::placeholder {
     border-top: 1px solid var(--line);
   }
 
+  /* Stop's percentage is the lead figure, so its track gets the wider share. */
+  .mcard__grid:not(.mcard__grid--regime) {
+    grid-template-columns: 1.3fr 1fr 0.85fr;
+  }
+
   .mcard__cell {
     display: flex;
     flex-direction: column;
@@ -3518,6 +3523,12 @@ input[type='search']::placeholder {
     letter-spacing: -0.01em;
     color: var(--text);
     white-space: nowrap;
+  }
+
+  /* Stop distance leads; the stop price is the quiet sub-line. */
+  .mcard__stop-pct {
+    font-size: 16px;
+    font-weight: 700;
   }
 
   .mcard__cell-sub {
@@ -3570,8 +3581,7 @@ input[type='search']::placeholder {
     white-space: nowrap;
   }
 
-  .mcard__stop.is-breached .mcard__cell-value,
-  .mcard__stop.is-breached .mcard__cell-sub {
+  .mcard__stop.is-breached .mcard__stop-pct {
     color: var(--down);
   }
 
@@ -3963,6 +3973,17 @@ input[type='search']::placeholder {
 .mstat__value.down,
 .mstat__sub.down {
   color: var(--down);
+}
+
+/* Stop distance leads the cell; the stop price sits quietly under it. */
+.mstat__value--pct {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.mstat__sub--level {
+  font-size: 10px;
 }
 
 .rstock {

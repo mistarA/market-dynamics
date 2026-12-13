@@ -9,6 +9,8 @@ type Props = {
   scale?: boolean;
   /** Inline the bounds beside a slimmer track (compact mobile cards). */
   compact?: boolean;
+  /** Compact only: hide the flanking low/high numbers, track alone. Default true. */
+  showBounds?: boolean;
   className?: string;
 };
 
@@ -24,6 +26,7 @@ export function RangeBar({
   value,
   scale = true,
   compact = false,
+  showBounds = true,
   className,
 }: Props) {
   const { ref, anchor, show, hide, cancelHide, dismiss } = useHoverPop<HTMLDivElement>();
@@ -52,8 +55,20 @@ export function RangeBar({
       tabIndex={0}
     >
       {compact ? (
-        <div className="range__inline">
-          <span className="range__bound">{formatPrice(low)}</span>
+        showBounds ? (
+          <div className="range__inline">
+            <span className="range__bound">{formatPrice(low)}</span>
+            <div
+              className="range__track"
+              role="img"
+              aria-label={`${formatPrice(value)} inside a 52-week range of ${formatPrice(low)} to ${formatPrice(high)}`}
+            >
+              <span className="range__fill" style={{ width: `${pos * 100}%` }} />
+              <span className="range__dot" style={{ left: `${pos * 100}%` }} />
+            </div>
+            <span className="range__bound">{formatPrice(high)}</span>
+          </div>
+        ) : (
           <div
             className="range__track"
             role="img"
@@ -62,8 +77,7 @@ export function RangeBar({
             <span className="range__fill" style={{ width: `${pos * 100}%` }} />
             <span className="range__dot" style={{ left: `${pos * 100}%` }} />
           </div>
-          <span className="range__bound">{formatPrice(high)}</span>
-        </div>
+        )
       ) : (
         <>
           <div
