@@ -904,6 +904,9 @@ input[type='search']::placeholder {
 
 .table-wrap {
   max-height: calc(100vh - 160px);
+  /* Inset the row cards from the panel outline: without this the rounded
+     corner sits flush (1px) against the panel's vertical border. */
+  padding: 0 14px 12px;
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--scroll-thumb) transparent;
@@ -3352,7 +3355,9 @@ input[type='search']::placeholder {
     gap: 12px;
     list-style: none;
     margin: 0;
-    padding: 4px 0 14px;
+    /* Horizontal inset so the rounded card corner does not sit flush
+       against the list/panel edge. */
+    padding: 4px 12px 14px;
   }
 
   .mcard {
