@@ -3355,9 +3355,9 @@ input[type='search']::placeholder {
     gap: 12px;
     list-style: none;
     margin: 0;
-    /* Horizontal inset so the rounded card corner does not sit flush
-       against the list/panel edge. */
-    padding: 4px 12px 14px;
+    /* Small horizontal inset so the rounded card corner does not sit flush
+       against the list/panel edge, without wasting side space. */
+    padding: 4px 4px 14px;
   }
 
   .mcard {
@@ -3376,7 +3376,8 @@ input[type='search']::placeholder {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 17px 20px 16px;
+    /* Side padding matches the range strip below (16px) so both line up. */
+    padding: 17px 16px 16px;
   }
 
   .mcard__main:active {
@@ -3527,7 +3528,7 @@ input[type='search']::placeholder {
 
   /* Stop distance leads; the stop price is the quiet sub-line. */
   .mcard__stop-pct {
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 700;
   }
 
@@ -3977,8 +3978,8 @@ input[type='search']::placeholder {
 
 /* Stop distance leads the cell; the stop price sits quietly under it. */
 .mstat__value--pct {
-  font-size: 16px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   letter-spacing: -0.01em;
 }
 
