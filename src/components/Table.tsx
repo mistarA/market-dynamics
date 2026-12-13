@@ -13,7 +13,9 @@ import type {
 } from '../lib/types';
 import { IndicatorDialog } from './IndicatorDialog';
 import { DeliveryMarker } from './DeliveryMarker';
-import { Sparkline } from './Sparkline';
+import { EpsTrend } from './EpsTrend';
+import { RangeBar } from './RangeBar';
+import { ResultTrack } from './ResultTrack';
 import { Trajectory } from './Trajectory';
 import { VolumeTrend } from './VolumeTrend';
 
@@ -269,7 +271,6 @@ export function Table({
       <table className="grid">
         <thead>
           <tr>
-            <th className="col-rank">#</th>
             <th
               className="col-stock sortable"
               onClick={() => onSort('symbol')}
@@ -277,29 +278,27 @@ export function Table({
             >
               Stock{sortIndicator(sort, 'symbol')}
             </th>
-            <th className="col-shift">Structure shift</th>
             <th
               className="col-ltp num sortable"
               onClick={() => onSort('close')}
               aria-sort={sort.key === 'close' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
               title="Last traded price, with today's change underneath. Click to sort by price."
             >
-              LTP{sortIndicator(sort, 'close')}
+              Price{sortIndicator(sort, 'close')}
             </th>
+            <th
+              className="col-structure"
+              title="Frozen stop from the last MSS shift: the swing low for a bullish shift, the swing high for a bearish shift. The percentage is the current CMP’s distance from it."
+            >
+              Stop
+            </th>
+            <th className="col-break num">Broke</th>
             <th
               className="col-since num sortable"
               onClick={() => onSort('since')}
               aria-sort={sort.key === 'since' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
             >
-              Since shift{sortIndicator(sort, 'since')}
-            </th>
-            <th
-              className="col-stage sortable"
-              onClick={() => onSort('stage')}
-              aria-sort={sort.key === 'stage' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-              title="Weinstein stage around the 150-day average: basing, advancing, topping, declining"
-            >
-              Stage{sortIndicator(sort, 'stage')}
+              Since{sortIndicator(sort, 'since')}
             </th>
             <th
               className="col-rs num sortable"
@@ -310,31 +309,23 @@ export function Table({
               RS{sortIndicator(sort, 'rs')}
             </th>
             <th
-              className="col-structure"
-              title="Frozen stop from the last MSS shift: the swing low for a bullish shift, the swing high for a bearish shift. The percentage is the current CMP’s distance from it."
+              className="col-stage sortable"
+              onClick={() => onSort('stage')}
+              aria-sort={sort.key === 'stage' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+              title="Weinstein stage around the 150-day average: basing, advancing, topping, declining"
             >
-              Stop
+              Stage{sortIndicator(sort, 'stage')}
             </th>
-            <th
-              className="col-range"
-              title="52-week range, quarterly EPS trend, and the last result date with the quarter it covers"
-            >
-              Indicators
+            <th className="col-range" title="Where the close sits inside the 52-week high–low span">
+              52W
             </th>
-            <th
-              className="col-flow"
-              title="Last seven sessions: delivered to demat vs squared off intraday, and traded volume for the selected timeframe"
-            >
+            <th className="col-flow" title="Latest quarterly EPS with its four-quarter trend, and the last result date">
+              EPS / Qtr
+            </th>
+            <th className="col-flow col-flow--part" title="Last seven sessions: delivered to demat vs squared off intraday, and traded volume">
               Del / Vol
             </th>
-            <th className="col-spark">6M</th>
-            <th
-              className="col-break num"
-              title="The swing level that broke, and the close on the bar that broke it. A close beyond the level is what confirms the shift."
-            >
-              Break
-            </th>
-            <th className="col-research" aria-label="Research" />
+            <th className="col-research" aria-label="Actions" />
           </tr>
         </thead>
         <tbody>
@@ -368,45 +359,46 @@ export function Table({
                 }}
                 aria-label={`Open details for ${row.symbol}`}
               >
-                <td className="col-rank num">{index + 1}</td>
                 <td className="col-stock">
-                  <div className="stock">
-                    <span className="stock__symbol">
-                      {row.symbol}
-                      {row.status === 'stale' && (
-                        <span className="badge badge--stale">stale</span>
+                  <div className="rstock">
+                    <div className="rstock__line">
+                      <span className="rstock__symbol">
+                        {row.symbol}
+                        {row.status === 'stale' && (
+                          <span className="badge badge--stale">stale</span>
+                        )}
+                      </span>
+                      {row.direction ? (
+                        <span className={`pill pill--${row.direction}`}>
+                          <span className="pill__dot" aria-hidden="true" />
+                          {row.direction === 'bullish' ? 'Bullish' : 'Bearish'}
+                        </span>
+                      ) : (
+                        <span className="badge badge--muted">No shift</span>
                       )}
-                    </span>
-                    <span className="stock__name">{row.name}</span>
-                    {industry && (
-                      <span className="stock__industry">{industry}</span>
-                    )}
-                  </div>
-                </td>
-                <td className="col-shift">
-                  {row.status === 'insufficient' ? (
-                    <span className="badge badge--muted">Insufficient history</span>
-                  ) : row.direction ? (
-                    <div className="shift">
-                      <span className={`pill pill--${row.direction}`}>
-                        {row.direction === 'bullish' ? 'Bullish' : 'Bearish'}
-                      </span>
-                      <span className="shift__meta">
-                        <span className={ageClass(row.barsSince)}>
-                          {row.barsSince === 0
-                            ? 'This bar'
-                            : row.barsSince === 1
-                              ? '1 bar ago'
-                              : `${row.barsSince} bars ago`}
-                        </span>
-                        <span className="shift__date">
-                          {formatDateShort(row.eventDate)}
-                        </span>
-                      </span>
                     </div>
-                  ) : (
-                    <span className="badge badge--muted">No shift</span>
-                  )}
+                    <div className="rstock__sub">
+                      {row.status === 'insufficient' ? (
+                        'Insufficient history'
+                      ) : (
+                        <>
+                          <span>
+                            {row.barsSince === null
+                              ? 'No confirmed shift'
+                              : row.barsSince === 0
+                                ? 'Breakout this bar'
+                                : `Breakout ${ageText(row.barsSince)}`}
+                          </span>
+                          {row.eventDate && (
+                            <>
+                              <span aria-hidden="true">•</span>
+                              <span>{formatDateShort(row.eventDate)}</span>
+                            </>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
                 </td>
                 <td className="col-ltp num">
                   <div className="ltp">
@@ -424,51 +416,66 @@ export function Table({
                     >
                       {row.changePct === null
                         ? '—'
-                        : `${row.changePct > 0 ? '+' : ''}${row.changePct.toFixed(2)}%`}
+                        : `${row.changePct > 0 ? '▲ +' : row.changePct < 0 ? '▼ ' : ''}${row.changePct.toFixed(2)}%`}
                     </span>
                   </div>
                 </td>
-                <td className={`col-since num ${sinceClass(row)}`}>
-                  {row.sincePct === null
-                    ? '—'
-                    : `${row.sincePct > 0 ? '+' : ''}${row.sincePct.toFixed(2)}%`}
-                </td>
-                <td className="col-stage">
-                  {row.stage === null ? (
-                    <span className="muted">—</span>
+                <td className="col-structure">
+                  {stop ? (
+                    <div className="mstat">
+                      <span className="mstat__label">Stop</span>
+                      <span
+                        className={`mstat__value num${stop.breached ? ' down' : ''}`}
+                        title={`CMP is ${Math.abs(stop.pct).toFixed(
+                          1,
+                        )}% ${cmpAboveStop ? 'above' : 'below'} the MSS stop at ${formatPrice(
+                          stop.level,
+                        )}${
+                          row.stopDate
+                            ? ` (set ${formatDateShort(row.stopDate)})`
+                            : ''
+                        }`}
+                      >
+                        {formatPrice(stop.level)}
+                      </span>
+                      <span
+                        className={`mstat__sub${stop.breached ? ' down' : ''}`}
+                      >
+                        {Math.abs(stop.pct).toFixed(1)}%{' '}
+                        {stop.breached ? 'past' : 'away'}
+                      </span>
+                    </div>
                   ) : (
-                    <span
-                      className={`stage stage--${row.stage.current}`}
-                      role="img"
-                      aria-label={stageTitle(row.stage, row.direction)}
-                      onMouseEnter={(event) => {
-                        const rect = event.currentTarget.getBoundingClientRect();
-                        const width = 268;
-                        const height = 262;
-                        const gap = 14;
-                        let left = rect.left - width - gap;
-                        if (left < 12) {
-                          left = Math.min(
-                            rect.right + gap,
-                            window.innerWidth - width - 12,
-                          );
-                        }
-                        const top = Math.max(
-                          12,
-                          Math.min(
-                            rect.top + rect.height / 2 - height / 2,
-                            window.innerHeight - height - 12,
-                          ),
-                        );
-                        setStageTip({ row, left, top });
-                      }}
-                      onMouseLeave={() => setStageTip(null)}
-                    >
-                      <b className="stage__now">
-                        {STAGE_NAMES[row.stage.current]}
-                      </b>
-                    </span>
+                    <span className="muted">—</span>
                   )}
+                </td>
+                <td className="col-break num">
+                  {row.level !== null ? (
+                    <div className="mstat">
+                      <span className="mstat__label">Broke</span>
+                      <span className="mstat__value num">
+                        {formatPrice(row.level)}
+                      </span>
+                      <span className="mstat__sub">Pivot level</span>
+                    </div>
+                  ) : (
+                    <span className="muted">—</span>
+                  )}
+                </td>
+                <td className="col-since num">
+                  <div className="mstat">
+                    <span className="mstat__label">Since</span>
+                    <span className={`mstat__value num ${sinceClass(row)}`}>
+                      {pctText(row.sincePct)}
+                    </span>
+                    <span className="mstat__sub">
+                      {row.sincePct === null
+                        ? ''
+                        : row.sincePct >= 0
+                          ? 'Gain from pivot'
+                          : 'Drop from pivot'}
+                    </span>
+                  </div>
                 </td>
                 <td className="col-rs num">
                   {row.rsRating === null ? (
@@ -514,58 +521,82 @@ export function Table({
                           </span>
                         )}
                       </span>
-                      <span className="rs__bar">
-                        <span style={{ width: `${row.rsRating}%` }} />
+                    </span>
+                  )}
+                </td>
+                <td className="col-stage">
+                  {row.stage === null ? (
+                    <span className="muted">—</span>
+                  ) : (
+                    <span
+                      className={`stage stage--${row.stage.current}`}
+                      role="img"
+                      aria-label={stageTitle(row.stage, row.direction)}
+                      onMouseEnter={(event) => {
+                        const rect = event.currentTarget.getBoundingClientRect();
+                        const width = 268;
+                        const height = 262;
+                        const gap = 14;
+                        let left = rect.left - width - gap;
+                        if (left < 12) {
+                          left = Math.min(
+                            rect.right + gap,
+                            window.innerWidth - width - 12,
+                          );
+                        }
+                        const top = Math.max(
+                          12,
+                          Math.min(
+                            rect.top + rect.height / 2 - height / 2,
+                            window.innerHeight - height - 12,
+                          ),
+                        );
+                        setStageTip({ row, left, top });
+                      }}
+                      onMouseLeave={() => setStageTip(null)}
+                    >
+                      <b className="stage__now">
+                        {STAGE_NAMES[row.stage.current]}
+                      </b>
+                      <span className="stage__meta">
+                        {stageAge(row.stage.sessions)} •{' '}
+                        {row.stage.distancePct >= 0 ? 'above' : 'below'} 150D
                       </span>
                     </span>
                   )}
                 </td>
-                <td className="col-structure">
-                  {stop ? (
-                    <div className="swing">
-                      <span className="swing__row">
-                        <span className="swing__tag swing__tag--stop">SL</span>
-                        {formatPrice(stop.level)}
-                      </span>
-                      <span
-                        className={`swing__stop${
-                          stop.breached ? ' is-breached' : ''
-                        }`}
-                        title={`CMP is ${Math.abs(stop.pct).toFixed(
-                          1,
-                        )}% ${cmpAboveStop ? 'above' : 'below'} the MSS stop at ${formatPrice(
-                          stop.level,
-                        )}${
-                          row.stopDate
-                            ? ` (set ${formatDateShort(row.stopDate)})`
-                            : ''
-                        }`}
-                      >
-                        {stop.breached
-                          ? `${Math.abs(stop.pct).toFixed(1)}% past`
-                          : `${stop.pct.toFixed(1)}% away`}
-                      </span>
-                    </div>
-                  ) : (
-                    <span className="muted">—</span>
-                  )}
-                </td>
                 <td className="col-range">
-                  <Trajectory
-                    row={row}
-                    info={results[row.symbol]}
-                    eps={eps[row.symbol]}
-                    includeParticipation={false}
-                  />
+                  <div className="mstat">
+                    <span className="mstat__label">52W range</span>
+                    <RangeBar
+                      low={row.low52}
+                      high={row.high52}
+                      value={row.close}
+                      compact
+                    />
+                  </div>
                 </td>
                 <td className="col-flow">
-                  <div className="flow">
+                  <div className="mstat">
+                    <span className="mstat__label">EPS / Qtr</span>
                     <div className="flow__row">
-                      <span className="flow__label">DEL</span>
+                      <EpsTrend info={eps[row.symbol]} />
+                    </div>
+                    <div className="flow__row">
+                      <ResultTrack
+                        symbol={row.symbol}
+                        info={results[row.symbol]}
+                      />
+                    </div>
+                  </div>
+                </td>
+                <td className="col-flow col-flow--part">
+                  <div className="mstat">
+                    <span className="mstat__label">Del / Vol</span>
+                    <div className="flow__row">
                       <DeliveryMarker info={delivery[row.symbol]} />
                     </div>
                     <div className="flow__row">
-                      <span className="flow__label">Vol</span>
                       <VolumeTrend
                         values={row.volumeSpark}
                         timeframe={row.timeframe}
@@ -573,23 +604,40 @@ export function Table({
                     </div>
                   </div>
                 </td>
-                <td className="col-spark">
-                  <Sparkline values={row.spark} direction={row.direction} />
-                </td>
-                <td className="col-break num">
-                  <div className="break">
-                    <span className="break__row">
-                      <span className="break__label">Level</span>
-                      {row.level !== null ? formatPrice(row.level) : '—'}
-                    </span>
-                    <span className="break__row">
-                      <span className="break__label">Close</span>
-                      {row.eventClose !== null ? formatPrice(row.eventClose) : '—'}
-                    </span>
-                  </div>
-                </td>
                 <td className="col-research">
-                  <ResearchLink symbol={row.symbol} className="row-link" book />
+                  <div className="row-actions">
+                    <button
+                      type="button"
+                      className="row-action"
+                      aria-label={`Open ${row.symbol} chart full screen`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onChart(row.symbol);
+                      }}
+                      onKeyDown={(event) => event.stopPropagation()}
+                    >
+                      <svg
+                        viewBox="0 0 16 16"
+                        width="15"
+                        height="15"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.35"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M2.2 1.9v11.9h11.9" />
+                        <path d="M4.6 10.6 7 7.7l2.2 1.9 3.2-4.6" />
+                        <path d="M12.4 5h1.9v1.9" />
+                      </svg>
+                    </button>
+                    <ResearchLink
+                      symbol={row.symbol}
+                      className="row-action"
+                      book
+                    />
+                  </div>
                 </td>
               </tr>
             );
