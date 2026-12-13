@@ -4531,25 +4531,44 @@ input[type='search']::placeholder {
 /* --- mobile ------------------------------------------------------------- */
 
 .mcard__range .traj {
-  gap: 9px;
+  gap: 12px;
 }
 
 .mcard__range .traj__row {
-  gap: 8px;
+  gap: 9px;
 }
 
 .mcard__range .traj__label {
-  width: 26px;
-  font-size: 10px;
+  width: 30px;
+  font-size: 11px;
 }
 
 .mcard__range .range__scale {
-  font-size: 10.5px;
+  font-size: 11.5px;
+}
+
+.mcard__range .range__inline .range__track {
+  height: 7px;
+}
+
+.mcard__range .range__inline .range__dot {
+  width: 11px;
+  height: 11px;
+  margin-left: -5.5px;
+  box-shadow: 0 0 0 3px var(--bg-soft);
+}
+
+.mcard__range .range__bound {
+  font-size: 12px;
+}
+
+.mcard__range .range__fill {
+  opacity: 0.65;
 }
 
 .mcard__range .eps__spark {
-  width: 60px;
-  height: 16px;
+  width: 64px;
+  height: 20px;
 }
 
 .mcard__range .eps__value {
@@ -4970,38 +4989,39 @@ input[type='search']::placeholder {
 }
 
 .traj__pair .traj__label {
-  width: 20px;
-  font-size: 9.5px;
+  width: 22px;
+  font-size: 10.5px;
 }
 
 .traj__pair .eps__spark {
-  width: 48px;
+  width: 56px;
+  height: 20px;
 }
 
 .traj__pair .eps__value {
-  font-size: 12px;
+  font-size: 13.5px;
 }
 
 .traj__pair .eps__delta {
-  font-size: 9.5px;
+  font-size: 10.5px;
 }
 
 .traj__pair .delivery__spark {
-  width: 56px;
-  height: 17px;
+  width: 62px;
+  height: 20px;
 }
 
 .traj__pair .volume__spark {
-  width: 56px;
-  height: 17px;
+  width: 62px;
+  height: 20px;
 }
 
 .traj__pair .delivery__value {
-  font-size: 12px;
+  font-size: 13.5px;
 }
 
 .traj__pair .result__line {
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 /* -------------------------------------------------------------- bulk / block deals */
