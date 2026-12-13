@@ -599,7 +599,6 @@ export function Table({
                 <td className="col-range">
                   {fiftyTwo && row.low52 !== null && row.high52 !== null ? (
                     <div className="mstat">
-                      <span className="mstat__label">52W nearest</span>
                       <span
                         className="mstat__value num"
                         title={`52W low ${formatPrice(row.low52)} · high ${formatPrice(row.high52)} · CMP ${formatPrice(row.close)} — ${fiftyTwo.text} (nearest extreme)`}
