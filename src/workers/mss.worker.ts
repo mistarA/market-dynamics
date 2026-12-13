@@ -69,7 +69,11 @@ function handleInit(next: Snapshot) {
   dailyCache.clear();
   rowCache.clear();
   // Precomputed default rows (day / 1 / ATR, EOD) need no bars.
-  if (next.rows?.length && next.indices?.length) {
+  if (
+    next.rows?.length &&
+    next.indices?.length &&
+    next.rows[0].stopLevel !== undefined
+  ) {
     const indexSlug = next.indices[0].key;
     const key = [
       next.version,
@@ -103,7 +107,7 @@ function handleAttach(requestId: number, dataset: IndexDataset) {
   dailyCache.clear();
   // Precomputed rows (if any) make the default view instant. Keep other
   // indices' cached rows intact.
-  if (dataset.rows?.length) {
+  if (dataset.rows?.length && dataset.rows[0].stopLevel !== undefined) {
     const key = [
       snapshot.version,
       dataset.index.key,

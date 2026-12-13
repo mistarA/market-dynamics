@@ -237,6 +237,9 @@ export function analyse(
     eventDate: event?.date ?? null,
     eventClose: event ? round(event.close, 2) : null,
     level: event ? round(event.level, 2) : null,
+    stopLevel:
+      event && event.stopLevel !== null ? round(event.stopLevel, 2) : null,
+    stopDate: event?.stopDate ?? null,
     breakoutPct: event ? round(event.breakoutPct, 2) : null,
     sincePct,
     trend: structure.trend,
@@ -296,20 +299,26 @@ export type SortKey =
   | 'stop';
 
 /**
- * Active stop for the current structure: support in an uptrend, resistance in
- * a downtrend. `pct` is the distance from the current CMP (the latest close)
- * as a percentage of that CMP; positive means price still has room, negative
- * means it is beyond. The stop is the latest trailing swing, not the frozen
- * stop recorded at the last MSS, so the percentage stays live as price moves.
+ * Stop for the last MSS shift: the swing low for a bullish flip, the swing
+ * high for a bearish flip. The level is frozen at the event and does not trail.
+ * `pct` measures the current CMP's distance from it as a percentage of CMP;
+ * positive means price still has room, negative means it is already beyond.
  */
 export function activeStop(
   row: Row,
 ): { level: number; pct: number; breached: boolean } | null {
-  if (row.trend === 0 || !(row.close > 0)) return null;
-  const level = row.trend === -1 ? row.activeHigh : row.activeLow;
-  if (level === null || !(level > 0)) return null;
+  const level = row.stopLevel;
+  if (
+    row.direction === null ||
+    level === null ||
+    level === undefined ||
+    !(level > 0) ||
+    !(row.close > 0)
+  ) {
+    return null;
+  }
   const pct =
-    row.trend === -1
+    row.direction === 'bearish'
       ? ((level - row.close) / row.close) * 100
       : ((row.close - level) / row.close) * 100;
   return { level, pct, breached: pct < 0 };

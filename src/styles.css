@@ -1456,6 +1456,13 @@ input[type='search']::placeholder {
   background: var(--up-soft);
 }
 
+.swing__tag--stop {
+  width: auto;
+  padding: 0 4px;
+  color: var(--down);
+  background: var(--down-soft);
+}
+
 .swing__stop {
   margin-top: 1px;
   color: var(--muted);

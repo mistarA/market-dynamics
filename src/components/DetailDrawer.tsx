@@ -599,6 +599,19 @@ export function DetailDrawer({
   const currentBarsSince = shown?.barsSince ?? null;
   const currentHigh = shown?.activeHigh ?? null;
   const currentLow = shown?.activeLow ?? null;
+
+  // Frozen stop from the shown structure's last shift, measured from the
+  // drawer's own close so it stays consistent with the chart above.
+  const stopLevel = currentEvent?.stopLevel ?? null;
+  const drawerClose = activeDetail?.close ?? row.close;
+  const stopPct =
+    stopLevel !== null && drawerClose > 0
+      ? currentEvent?.direction === 'bearish'
+        ? ((stopLevel - drawerClose) / drawerClose) * 100
+        : ((drawerClose - stopLevel) / drawerClose) * 100
+      : null;
+  const stopBreached = stopPct !== null && stopPct < 0;
+
   const focusPosition =
     focusTrades.length === 0 ? 0 : Math.min(focusIndex + 1, focusTrades.length);
 
@@ -1007,18 +1020,27 @@ export function DetailDrawer({
                     {currentBarsSince === null
                       ? 'No confirmed shift in range'
                       : currentBarsSince === 0
-                        ? 'Confirmed this bar'
-                        : `${currentBarsSince} ${currentBarsSince === 1 ? 'bar' : 'bars'} ago · ${formatDate(currentEvent?.date)}`}
+                        ? `Confirmed this bar · broke ${formatPrice(currentEvent?.level)}`
+                        : `${currentBarsSince} ${currentBarsSince === 1 ? 'bar' : 'bars'} ago · ${formatDate(currentEvent?.date)} · broke ${formatPrice(currentEvent?.level)}`}
                   </span>
                 </div>
                 <div className="stat">
-                  <span className="stat__label">Broken level</span>
-                  <span className="stat__value num">
-                    {formatPrice(currentEvent?.level)}
+                  <span className="stat__label">MSS stop</span>
+                  <span
+                    className={`stat__value num${stopBreached ? ' down' : ''}`}
+                  >
+                    {formatPrice(stopLevel)}
                   </span>
-                  <span className="stat__sub">
-                    close {formatPrice(currentEvent?.close)} ·{' '}
-                    {formatPct(currentEvent?.breakoutPct)} beyond
+                  <span className={`stat__sub${stopBreached ? ' down' : ''}`}>
+                    {stopPct === null
+                      ? 'No stop recorded'
+                      : `${Math.abs(stopPct).toFixed(1)}% ${
+                          stopBreached ? 'past' : 'from CMP'
+                        }${
+                          currentEvent?.stopDate
+                            ? ` · set ${formatDateShort(currentEvent.stopDate)}`
+                            : ''
+                        }`}
                   </span>
                 </div>
                 <div className="stat">
@@ -1045,18 +1067,20 @@ export function DetailDrawer({
                 <div className="stat">
                   <span className="stat__label">Active swing</span>
                   <span className="stat__value num">
-                    {currentHigh !== null && currentLow !== null
-                      ? `${formatPrice(currentLow)} – ${formatPrice(currentHigh)}`
+                    {currentLow !== null
+                      ? `S ${formatPrice(currentLow)}`
                       : currentHigh !== null
-                        ? `High ${formatPrice(currentHigh)}`
-                        : currentLow !== null
-                          ? `Low ${formatPrice(currentLow)}`
-                          : '—'}
+                        ? `R ${formatPrice(currentHigh)}`
+                        : '—'}
                   </span>
                   <span className="stat__sub">
-                    {currentHigh === null || currentLow === null
-                      ? 'One side already broken'
-                      : 'Nearest confirmed low / high'}
+                    {currentLow !== null && currentHigh !== null
+                      ? `R ${formatPrice(currentHigh)} · next flip levels`
+                      : currentLow !== null
+                        ? 'Next bearish flip'
+                        : currentHigh !== null
+                          ? 'Next bullish flip'
+                          : 'One side already broken'}
                   </span>
                 </div>
               </div>

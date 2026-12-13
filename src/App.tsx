@@ -538,14 +538,23 @@ export default function App() {
     const isPrimaryIndex = snapshot.indices.some(
       (item) => item.key === indexKey,
     );
-    const rowsMethod = isPrimaryIndex
-      ? snapshot.rowsMethod
-      : datasets.find((item) => item.index.key === indexKey)?.rowsMethod;
+    const dataset = isPrimaryIndex
+      ? undefined
+      : datasets.find((item) => item.index.key === indexKey);
+    const rowsMethod = isPrimaryIndex ? snapshot.rowsMethod : dataset?.rowsMethod;
+    const precomputed = isPrimaryIndex ? snapshot.rows : dataset?.rows;
+    // Recompute rows written before the MSS stop field existed instead of
+    // rendering an empty Stop column from a matching method tag.
+    const hasStopField =
+      precomputed !== undefined &&
+      precomputed.length > 0 &&
+      precomputed[0].stopLevel !== undefined;
     const isDefault =
       timeframe === 'day' &&
       confirmation === 1 &&
       method === 'atr' &&
       rowsMethod === method &&
+      hasStopField &&
       !context.provisional;
 
     (isDefault || barsLoaded ? Promise.resolve() : ensureBars())

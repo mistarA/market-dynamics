@@ -175,6 +175,10 @@ export type Row = {
   eventDate: string | null;
   eventClose: number | null;
   level: number | null;
+  /** Frozen MSS stop from the last shift: low for bullish, high for bearish. */
+  stopLevel: number | null;
+  /** Date of the swing that provides the stop. */
+  stopDate: string | null;
   breakoutPct: number | null;
   sincePct: number | null;
   trend: Trend;

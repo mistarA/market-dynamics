@@ -97,11 +97,10 @@ function stageTitle(stage: StageInfo, direction: Direction | null): string {
 }
 
 /**
- * Distance from the current CMP (the latest close) to the active stop:
- * support in an uptrend, resistance in a downtrend. Positive means price still
- * has room; negative means the CMP is already beyond the stop. Measured from
- * CMP, not from the historical ATR MSS price, so it answers "how far is the
- * stop from here".
+ * Distance from the current CMP (the latest close) to the stop carried by the
+ * last MSS shift. Positive means price still has room; negative means the CMP
+ * is already beyond the stop. Measured from CMP, not from the historical MSS
+ * price, so it answers "how far is the stop from here".
  */
 function stopDistance(
   row: Row,
@@ -312,9 +311,9 @@ export function Table({
             </th>
             <th
               className="col-structure"
-              title="Latest confirmed swing high (R) and low (S). SL is the current CMP’s distance from the active stop: support in an uptrend, resistance in a downtrend."
+              title="Frozen stop from the last MSS shift: the swing low for a bullish shift, the swing high for a bearish shift. The percentage is the current CMP’s distance from it."
             >
-              Active swing
+              Stop
             </th>
             <th
               className="col-range"
@@ -346,7 +345,7 @@ export function Table({
             const trend = rsTrend(row);
             const stop = stopDistance(row);
             const cmpAboveStop = stop
-              ? (row.trend === 1) !== stop.breached
+              ? (row.direction === 'bullish') !== stop.breached
               : false;
             return (
               <tr
@@ -522,40 +521,33 @@ export function Table({
                   )}
                 </td>
                 <td className="col-structure">
-                  {row.activeHigh === null && row.activeLow === null ? (
-                    <span className="muted">—</span>
-                  ) : (
+                  {stop ? (
                     <div className="swing">
-                      {row.activeHigh !== null && (
-                        <span className="swing__row">
-                          <span className="swing__tag swing__tag--res">R</span>
-                          {formatPrice(row.activeHigh)}
-                        </span>
-                      )}
-                      {row.activeLow !== null && (
-                        <span className="swing__row">
-                          <span className="swing__tag swing__tag--sup">S</span>
-                          {formatPrice(row.activeLow)}
-                        </span>
-                      )}
-                      {stop && (
-                        <span
-                          className={`swing__stop${
-                            stop.breached ? ' is-breached' : ''
-                          }`}
-                          title={`CMP is ${Math.abs(stop.pct).toFixed(
-                            1,
-                          )}% ${cmpAboveStop ? 'above' : 'below'} the active stop at ${formatPrice(
-                            stop.level,
-                          )}`}
-                        >
-                          SL ·{' '}
-                          {stop.breached
-                            ? `${Math.abs(stop.pct).toFixed(1)}% past`
-                            : `${stop.pct.toFixed(1)}% away`}
-                        </span>
-                      )}
+                      <span className="swing__row">
+                        <span className="swing__tag swing__tag--stop">SL</span>
+                        {formatPrice(stop.level)}
+                      </span>
+                      <span
+                        className={`swing__stop${
+                          stop.breached ? ' is-breached' : ''
+                        }`}
+                        title={`CMP is ${Math.abs(stop.pct).toFixed(
+                          1,
+                        )}% ${cmpAboveStop ? 'above' : 'below'} the MSS stop at ${formatPrice(
+                          stop.level,
+                        )}${
+                          row.stopDate
+                            ? ` (set ${formatDateShort(row.stopDate)})`
+                            : ''
+                        }`}
+                      >
+                        {stop.breached
+                          ? `${Math.abs(stop.pct).toFixed(1)}% past`
+                          : `${stop.pct.toFixed(1)}% away`}
+                      </span>
                     </div>
+                  ) : (
+                    <span className="muted">—</span>
                   )}
                 </td>
                 <td className="col-range">
