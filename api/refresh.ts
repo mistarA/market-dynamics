@@ -416,7 +416,7 @@ export default async function handler(req: Req, res: Res) {
             const meta = metaFor(sym);
             if (!meta) continue;
             try {
-              rows.push(analyse(sym, meta, 'day', 1, 'fractal', context).row);
+              rows.push(analyse(sym, meta, 'day', 1, 'atr', context).row);
               const last = meta.bars[meta.bars.length - 1];
               if (!last || last[0] < newest) staleSymbols += 1;
             } catch {
@@ -425,6 +425,7 @@ export default async function handler(req: Req, res: Res) {
           }
           applyRelativeStrength(rows, barsFor);
           updated.rows = rows;
+          updated.rowsMethod = 'atr';
           updated.carried = staleSymbols;
         } catch (error) {
           console.error(

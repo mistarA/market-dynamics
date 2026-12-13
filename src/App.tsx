@@ -100,8 +100,8 @@ function dealsFromHash(): { open: boolean; symbol: string | null } {
 
 const TIMEFRAMES: Timeframe[] = ['day', 'week', 'month'];
 const METHOD_OPTIONS: { value: SwingMethod; label: string; title: string }[] = [
-  { value: 'fractal', label: 'Fractal', title: 'Fractal swings (k=2)' },
   { value: 'atr', label: 'ATR', title: 'ATR zigzag swings (14, 2×)' },
+  { value: 'fractal', label: 'Fractal', title: 'Fractal swings (k=2)' },
 ];
 const TIMEFRAME_OPTIONS: { value: Timeframe; label: string }[] = TIMEFRAMES.map(
   (item) => ({ value: item, label: TIMEFRAME_LABEL[item] }),
@@ -152,12 +152,13 @@ function initialTheme(): Theme {
 
 function initialMethod(): SwingMethod {
   try {
-    const stored = localStorage.getItem('mss-method');
+    // v2 starts everyone on ATR; older saved Fractal choice is not carried over.
+    const stored = localStorage.getItem('mss-method-v2');
     if (stored === 'fractal' || stored === 'atr') return stored;
   } catch {
     /* storage can be unavailable */
   }
-  return 'fractal';
+  return 'atr';
 }
 
 function upsertDataset(
@@ -243,7 +244,7 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('mss-method', method);
+      localStorage.setItem('mss-method-v2', method);
     } catch {
       /* storage can be unavailable */
     }
@@ -534,10 +535,17 @@ export default function App() {
     setComputing(true);
     const start = now();
 
+    const isPrimaryIndex = snapshot.indices.some(
+      (item) => item.key === indexKey,
+    );
+    const rowsMethod = isPrimaryIndex
+      ? snapshot.rowsMethod
+      : datasets.find((item) => item.index.key === indexKey)?.rowsMethod;
     const isDefault =
       timeframe === 'day' &&
       confirmation === 1 &&
-      method === 'fractal' &&
+      method === 'atr' &&
+      rowsMethod === method &&
       !context.provisional;
 
     (isDefault || barsLoaded ? Promise.resolve() : ensureBars())

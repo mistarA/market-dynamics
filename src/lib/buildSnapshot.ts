@@ -271,7 +271,7 @@ export async function buildSnapshot(
     if (!meta) continue;
     try {
       defaultRows.push(
-        analyse(symbol, meta, 'day', 1, 'fractal', analysisContext).row,
+        analyse(symbol, meta, 'day', 1, 'atr', analysisContext).row,
       );
     } catch {
       // A single bad symbol must not block the snapshot.
@@ -289,6 +289,7 @@ export async function buildSnapshot(
     indices,
     symbols: merged,
     rows: defaultRows,
+    rowsMethod: 'atr',
     backfilledIndices: options.previous?.backfilledIndices ?? [],
     coverage,
     carried,

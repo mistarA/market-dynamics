@@ -142,7 +142,7 @@ export async function buildIndexDataset(
     if (!meta) continue;
     try {
       defaultRows.push(
-        analyse(symbol, meta, 'day', 1, 'fractal', analysisContext).row,
+        analyse(symbol, meta, 'day', 1, 'atr', analysisContext).row,
       );
     } catch {
       // A single bad symbol must not block the dataset.
@@ -162,6 +162,7 @@ export async function buildIndexDataset(
     index: { ...options.info, symbols },
     data,
     rows: defaultRows,
+    rowsMethod: 'atr',
     coverage,
     carried,
   };

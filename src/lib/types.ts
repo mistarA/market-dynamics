@@ -51,8 +51,10 @@ export type Snapshot = {
   /** The leading catalogue entries, with memberships and bars. */
   indices: SnapshotIndex[];
   symbols: Record<string, SnapshotSymbol>;
-  /** Precomputed table rows for the default view (day / 1 / fractal). */
+  /** Precomputed table rows for the default view (day / 1 / ATR). */
   rows?: Row[];
+  /** Swing method used to precompute `rows`; absent on older snapshots. */
+  rowsMethod?: SwingMethod;
   /** Slugs of indices that have been backfilled from bhavcopy. */
   backfilledIndices?: string[];
   /** Share of the universe fetched fresh in this run (1 when complete). */
@@ -72,6 +74,8 @@ export type IndexDataset = {
   data: Record<string, SnapshotSymbol>;
   /** Precomputed table rows for the default view. */
   rows?: Row[];
+  /** Swing method used to precompute `rows`; absent on older snapshots. */
+  rowsMethod?: SwingMethod;
   /** Share of the supplementary symbols fetched fresh (1 when complete). */
   coverage?: number;
   /** Supplementary symbols carried from the previous build of this index. */

@@ -128,7 +128,7 @@ export async function appendFromBhavcopy(
     if (!meta) continue;
     try {
       defaultRows.push(
-        analyse(symbol, meta, 'day', 1, 'fractal', analysisContext).row,
+        analyse(symbol, meta, 'day', 1, 'atr', analysisContext).row,
       );
     } catch {
       // A single bad symbol must not block the snapshot.
@@ -145,6 +145,7 @@ export async function appendFromBhavcopy(
     source: 'bhavcopy',
     symbols,
     rows: defaultRows,
+    rowsMethod: 'atr',
     backfilledIndices: previous.backfilledIndices,
     coverage: total > 0 ? covered / total : 0,
     carried: total - covered,

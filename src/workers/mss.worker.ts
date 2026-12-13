@@ -68,7 +68,7 @@ function handleInit(next: Snapshot) {
   extraMeta.clear();
   dailyCache.clear();
   rowCache.clear();
-  // Precomputed default rows (day / 1 / fractal, EOD) need no bars.
+  // Precomputed default rows (day / 1 / ATR, EOD) need no bars.
   if (next.rows?.length && next.indices?.length) {
     const indexSlug = next.indices[0].key;
     const key = [
@@ -76,7 +76,7 @@ function handleInit(next: Snapshot) {
       indexSlug,
       'day',
       '1',
-      'fractal',
+      next.rowsMethod ?? 'fractal',
       'f',
     ].join('|');
     rowCache.set(key, { rows: next.rows, computeMs: 0 });
@@ -104,7 +104,14 @@ function handleAttach(requestId: number, dataset: IndexDataset) {
   // Precomputed rows (if any) make the default view instant. Keep other
   // indices' cached rows intact.
   if (dataset.rows?.length) {
-    const key = [snapshot.version, dataset.index.key, 'day', '1', 'fractal', 'f'].join('|');
+    const key = [
+      snapshot.version,
+      dataset.index.key,
+      'day',
+      '1',
+      dataset.rowsMethod ?? 'fractal',
+      'f',
+    ].join('|');
     rowCache.set(key, { rows: dataset.rows, computeMs: 0 });
   }
   reply({

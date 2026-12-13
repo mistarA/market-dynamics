@@ -156,7 +156,7 @@ export function DetailDrawer({
    */
   const [chartOverride, setChartOverride] = useState<SwingMethod | null>(null);
   const chartMethod: SwingMethod =
-    chartOverride ?? detail?.method ?? 'fractal';
+    chartOverride ?? detail?.method ?? 'atr';
   /** Confirmation candles can be overridden here without touching the root. */
   const [confirmationOverride, setConfirmationOverride] =
     useState<Confirmation | null>(null);
