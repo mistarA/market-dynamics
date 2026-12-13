@@ -626,7 +626,7 @@ export function DetailDrawer({
                     <b className={`stage--${row.stage.current}`}>
                       Stage {row.stage.current}
                     </b>{' '}
-                    · {STAGE_NAMES[row.stage.current].toLowerCase()} ·{' '}
+                    · {STAGE_NAMES[row.stage.current]} ·{' '}
                     {stageAge(row.stage.sessions)}
                   </span>
                 </>

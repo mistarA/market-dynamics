@@ -32,10 +32,10 @@ const HARD_BREAK_PCT = -10;
 export const STAGE_MIN_BARS = MA_PERIOD + SLOPE_PERIOD;
 
 export const STAGE_NAMES: Record<Stage, string> = {
-  1: 'Base',
-  2: 'Advance',
-  3: 'Distribution',
-  4: 'Decline',
+  1: 'Basing',
+  2: 'Advancing',
+  3: 'Topping',
+  4: 'Declining',
 };
 
 /** What the stage means for a position, independent of the MSS trigger. */
@@ -172,7 +172,7 @@ export function stageRead(stage: Stage, direction: Direction | null): string {
     return 'Primary downtrend.';
   }
   if (stage === 3) {
-    if (direction === 'bearish') return 'Distribution breakdown — short setup.';
+    if (direction === 'bearish') return 'Topping breakdown — short setup.';
     if (direction === 'bullish') return 'Late stage: tighten stops.';
     return 'Topping: the advance has stalled.';
   }
