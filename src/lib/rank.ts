@@ -297,8 +297,10 @@ export type SortKey =
 
 /**
  * Active stop for the current structure: support in an uptrend, resistance in
- * a downtrend. `pct` is the distance from the close as a percentage of the
- * close; positive means price still has room, negative means it is beyond.
+ * a downtrend. `pct` is the distance from the current CMP (the latest close)
+ * as a percentage of that CMP; positive means price still has room, negative
+ * means it is beyond. The stop is the latest trailing swing, not the frozen
+ * stop recorded at the last MSS, so the percentage stays live as price moves.
  */
 export function activeStop(
   row: Row,

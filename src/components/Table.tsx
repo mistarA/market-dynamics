@@ -97,9 +97,11 @@ function stageTitle(stage: StageInfo, direction: Direction | null): string {
 }
 
 /**
- * Distance from the close to the active stop: support in an uptrend,
- * resistance in a downtrend. Positive means price still has room; negative
- * means the close is already beyond the stop.
+ * Distance from the current CMP (the latest close) to the active stop:
+ * support in an uptrend, resistance in a downtrend. Positive means price still
+ * has room; negative means the CMP is already beyond the stop. Measured from
+ * CMP, not from the historical ATR MSS price, so it answers "how far is the
+ * stop from here".
  */
 function stopDistance(
   row: Row,
@@ -310,7 +312,7 @@ export function Table({
             </th>
             <th
               className="col-structure"
-              title="Latest confirmed swing high (R) and low (S). SL is the close’s distance from the active stop: support in an uptrend, resistance in a downtrend."
+              title="Latest confirmed swing high (R) and low (S). SL is the current CMP’s distance from the active stop: support in an uptrend, resistance in a downtrend."
             >
               Active swing
             </th>
@@ -343,6 +345,9 @@ export function Table({
             const industry = cleanIndustry(row.industry);
             const trend = rsTrend(row);
             const stop = stopDistance(row);
+            const cmpAboveStop = stop
+              ? (row.trend === 1) !== stop.breached
+              : false;
             return (
               <tr
                 key={row.symbol}
@@ -538,19 +543,11 @@ export function Table({
                           className={`swing__stop${
                             stop.breached ? ' is-breached' : ''
                           }`}
-                          title={
-                            stop.breached
-                              ? `Close is ${Math.abs(stop.pct).toFixed(
-                                  1,
-                                )}% beyond the active stop at ${formatPrice(
-                                  stop.level,
-                                )}`
-                              : `Close is ${stop.pct.toFixed(
-                                  1,
-                                )}% from the active stop at ${formatPrice(
-                                  stop.level,
-                                )}`
-                          }
+                          title={`CMP is ${Math.abs(stop.pct).toFixed(
+                            1,
+                          )}% ${cmpAboveStop ? 'above' : 'below'} the active stop at ${formatPrice(
+                            stop.level,
+                          )}`}
                         >
                           SL ·{' '}
                           {stop.breached
